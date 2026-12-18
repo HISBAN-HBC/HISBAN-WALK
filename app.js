@@ -57,5 +57,5 @@ if(typeof WalkMap!=="undefined"&&typeof HisbanAtlas!=="undefined"&&$("atlasCanva
  $("mapDownload").onclick=()=>map.saveAll();
  map.pack.count().then(n=>{$("mapProgress").textContent=n+" / "+Object.keys(HisbanAtlas.packs).length+" منطقة محفوظة · "+(HisbanAtlas.packBytes/1048576).toFixed(1)+" ميغابايت للخريطة الكاملة."+ (n===Object.keys(HisbanAtlas.packs).length?" اختبر وضع الطيران.":" احفظها قبل قطع الشبكة.")}).catch(()=>{$("mapProgress").textContent="التخزين المحلي غير متاح؛ لا تعتمد على الخريطة دون إنترنت."});
  }catch(e){$("mapStatus").textContent="تعذّر تهيئة الخريطة: "+e.message;}
-}
+}else{ $("mapStatus").textContent="ملفات الخريطة غير متاحة. تأكد من رفع atlas.js وmap.js وجميع ملفات r*.bin إلى جذر المستودع."; $("mapProgress").textContent="لا يمكن تحميل الخرائط حتى تظهر قاعدة البيانات."; $("mapDownload").disabled=true;}
 save();render();

@@ -1,0 +1,252 @@
+{
+  "source": "OpenStreetMap contributors / Geofabrik Algeria",
+  "sourceURL": "https://download.geofabrik.de/africa/algeria/",
+  "sourceSha256": "14ae99e739a5b228351de5f3a7795830fd9c3790511396ae02d52bf7a58c4c37",
+  "sourceBytes": 302876329,
+  "processedUTC": "2026-12-18T06:27:13Z",
+  "totals": {
+    "places": 21535,
+    "roads": 704874,
+    "class_2": 562352,
+    "class_1": 39933,
+    "class_0": 18706,
+    "class_3": 45280,
+    "class_4": 32019,
+    "class_12": 5758,
+    "class_11": 187,
+    "class_10": 158,
+    "class_13": 228,
+    "class_14": 253
+  },
+  "packBytes": 47051573,
+  "packs": {
+    "-1_10": {
+      "file": "r-1_10.bin",
+      "bytes": 505054,
+      "cells": 126,
+      "sha256": "de79999bb4728f7f149c2c32b534c4439adba3b527b73fe978ebc4ffbf74f4b5"
+    },
+    "-1_11": {
+      "file": "r-1_11.bin",
+      "bytes": 4309477,
+      "cells": 129,
+      "sha256": "a9f9fc2870c92740b4cce0faabdab618d244537bf503ee3dc27e0542a74aa6bd"
+    },
+    "-1_5": {
+      "file": "r-1_5.bin",
+      "bytes": 149,
+      "cells": 1,
+      "sha256": "9acf4011fd781d392b1e9a5df537c6c1696e4f475302490b5aa9765519b11569"
+    },
+    "-1_6": {
+      "file": "r-1_6.bin",
+      "bytes": 4157,
+      "cells": 11,
+      "sha256": "469804928311e53ff43244e00d2753eeb7326155b15164a74e6c2c76b7282a6c"
+    },
+    "-1_7": {
+      "file": "r-1_7.bin",
+      "bytes": 5910,
+      "cells": 29,
+      "sha256": "d1a8f1ba9922e9d1cfc7802210824806b072350be5abd7d8200dae53a9c9fca4"
+    },
+    "-1_8": {
+      "file": "r-1_8.bin",
+      "bytes": 13003,
+      "cells": 29,
+      "sha256": "7700bf378854739cbca64d0b69e9300b7db67454eba9a16a0ae1149609afbff3"
+    },
+    "-1_9": {
+      "file": "r-1_9.bin",
+      "bytes": 383316,
+      "cells": 121,
+      "sha256": "a03d185982745f0724544f73045880c343e9547421570c3368378d57dcee7589"
+    },
+    "-2_10": {
+      "file": "r-2_10.bin",
+      "bytes": 116635,
+      "cells": 55,
+      "sha256": "6210790a1f2a279cba4eb7456341bfed7c95658dd0e6a0fae1c094072dab0ad0"
+    },
+    "-2_8": {
+      "file": "r-2_8.bin",
+      "bytes": 53083,
+      "cells": 82,
+      "sha256": "9e618a077c61e631243bf6f03714fc890e48238e600b2fa0da8a67f6a7565c15"
+    },
+    "-2_9": {
+      "file": "r-2_9.bin",
+      "bytes": 67743,
+      "cells": 55,
+      "sha256": "ac79b8927d0341db0826ec3a284c0c16f000e8b3639305fc60b552723726c848"
+    },
+    "-3_8": {
+      "file": "r-3_8.bin",
+      "bytes": 37949,
+      "cells": 36,
+      "sha256": "b0363b3457ab0e9b2a2922b77231545a9c6ff8244dc62e7bda57f0a35c0d71ee"
+    },
+    "-3_9": {
+      "file": "r-3_9.bin",
+      "bytes": 367442,
+      "cells": 108,
+      "sha256": "f30d9d3c34508e6120a3d56b6a149d779289b8eae7c5da5524bc903671f0dc5e"
+    },
+    "0_10": {
+      "file": "r0_10.bin",
+      "bytes": 182563,
+      "cells": 106,
+      "sha256": "ba7191fbf20b75bb3fb388537955739ccd54d62abca6ca8d7e04deea9296df02"
+    },
+    "0_11": {
+      "file": "r0_11.bin",
+      "bytes": 3951763,
+      "cells": 204,
+      "sha256": "32f2fb9ca56ddf140e9aff4b552fccb2273f2a21cf1d1e5a799cb72319b40e32"
+    },
+    "0_12": {
+      "file": "r0_12.bin",
+      "bytes": 5365578,
+      "cells": 46,
+      "sha256": "f5973b9e58beeaf2d71beb7c6d675c758d62123c4a98f19fd32be0c3609aa62b"
+    },
+    "0_6": {
+      "file": "r0_6.bin",
+      "bytes": 109142,
+      "cells": 52,
+      "sha256": "3cdec37ef677898c8835e6cbde25a52fc2d6b210082b6647e3fb1e24b30accda"
+    },
+    "0_7": {
+      "file": "r0_7.bin",
+      "bytes": 78482,
+      "cells": 67,
+      "sha256": "2e7781dda138c3a49181999b360b65f41483fba98a0a4628b2d37cfe6c4c5c4d"
+    },
+    "0_8": {
+      "file": "r0_8.bin",
+      "bytes": 111119,
+      "cells": 84,
+      "sha256": "d136210229590aaa588efa48c637652ffbfc1036d83cb36d4a8e7b6d9aa35dd0"
+    },
+    "0_9": {
+      "file": "r0_9.bin",
+      "bytes": 327500,
+      "cells": 157,
+      "sha256": "ea7e057edcc5141cbb7eec6f20ec79b7587d5d05831c59e89a945dd9eec2921e"
+    },
+    "1_10": {
+      "file": "r1_10.bin",
+      "bytes": 1137235,
+      "cells": 154,
+      "sha256": "3dcc2359da444a5c1055e82b910c1bcc26fe3a282630f7a2498ccb46755d36d3"
+    },
+    "1_11": {
+      "file": "r1_11.bin",
+      "bytes": 3387868,
+      "cells": 211,
+      "sha256": "29c2270bf0032c0782a1ee93ab53503d5947b3b5e6d3669990ec81d93b8324fd"
+    },
+    "1_12": {
+      "file": "r1_12.bin",
+      "bytes": 12121803,
+      "cells": 73,
+      "sha256": "a93fc5164deea9bebfaffa2ab058fc8962156a87aea6c9e4613d638736936fbd"
+    },
+    "1_6": {
+      "file": "r1_6.bin",
+      "bytes": 79541,
+      "cells": 78,
+      "sha256": "4ce1f63b220bdd6b59b1263fc64fcce320e165a20f60c4037fe165d953f6d8f7"
+    },
+    "1_7": {
+      "file": "r1_7.bin",
+      "bytes": 417692,
+      "cells": 84,
+      "sha256": "c0d395d40275f49b0b5e471204cc7ca709e8b5527d98a9d97b1b8a9f8a40cb2d"
+    },
+    "1_8": {
+      "file": "r1_8.bin",
+      "bytes": 426948,
+      "cells": 134,
+      "sha256": "da2baf0fc398958b5d105349383b24565b2a3ca96b6d041cc720b3be0e1e9b17"
+    },
+    "1_9": {
+      "file": "r1_9.bin",
+      "bytes": 42052,
+      "cells": 81,
+      "sha256": "3f83f9829353b7999ead5038428056ee22d1dd6059f622fba2fac8da80e3ae53"
+    },
+    "2_10": {
+      "file": "r2_10.bin",
+      "bytes": 564232,
+      "cells": 179,
+      "sha256": "664c0ba4a71892b7ea5cab583ee60a37fe2d72128075276acd6fc1ddf6c15389"
+    },
+    "2_11": {
+      "file": "r2_11.bin",
+      "bytes": 3752076,
+      "cells": 166,
+      "sha256": "55486d27646db1091d78133219601d2a1bf72563d336a201d51bf004101abc39"
+    },
+    "2_12": {
+      "file": "r2_12.bin",
+      "bytes": 5567601,
+      "cells": 72,
+      "sha256": "163beb7830f29dbbdae104097912621490993181d0a878d616acc8001465034a"
+    },
+    "2_6": {
+      "file": "r2_6.bin",
+      "bytes": 19591,
+      "cells": 27,
+      "sha256": "4af0bbb40e22f6bcc677e4bac2c3d75209001b1bba362cecc93cfe695850b059"
+    },
+    "2_7": {
+      "file": "r2_7.bin",
+      "bytes": 319997,
+      "cells": 126,
+      "sha256": "e79ce9309f05119db36c18237f6965e06cca312e35b1954dc9ec419f4ac70e7d"
+    },
+    "2_8": {
+      "file": "r2_8.bin",
+      "bytes": 1720534,
+      "cells": 208,
+      "sha256": "32650f8f464848663f659aa3c36faa22401937fdc8f26bb31025b82baca4f1d5"
+    },
+    "2_9": {
+      "file": "r2_9.bin",
+      "bytes": 257456,
+      "cells": 148,
+      "sha256": "641b124864ebe31f5d6ad949984f7a5245662253e71c69400120d426a84c2ad3"
+    },
+    "3_10": {
+      "file": "r3_10.bin",
+      "bytes": 85264,
+      "cells": 28,
+      "sha256": "48154d0c04d6c7a34456228de1a5bb42d7565863a5eb2386c2b4ff7a2c516102"
+    },
+    "3_7": {
+      "file": "r3_7.bin",
+      "bytes": 211667,
+      "cells": 98,
+      "sha256": "b0f13169d3378e120994aaac0680c9dbe140ffc084290c344cf589727f15715a"
+    },
+    "3_8": {
+      "file": "r3_8.bin",
+      "bytes": 760051,
+      "cells": 98,
+      "sha256": "eb8c22e9262581cbf38237c44803862ba773f6c7230bb6d420324a7d0026ef4a"
+    },
+    "3_9": {
+      "file": "r3_9.bin",
+      "bytes": 187989,
+      "cells": 65,
+      "sha256": "0a4e14a83a54fc685e1188c0d364ef7abb468953c5af709f591bfae3782cf3fe"
+    },
+    "4_7": {
+      "file": "r4_7.bin",
+      "bytes": 1911,
+      "cells": 4,
+      "sha256": "0f40e8164828ba46af35910cf77afdc2997e40e26f45369cbdefbff4f12e08ad"
+    }
+  }
+}
