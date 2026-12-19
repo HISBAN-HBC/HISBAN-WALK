@@ -26,3 +26,6 @@ main{padding-top:12px}.simple{padding:10px;margin-bottom:12px}.main-actions{disp
 #voice[aria-pressed=true]{background:#ffce87;color:#143737;border-color:#ffce87}
 #audioError{padding:10px;background:#ffead3;color:#663210;border-radius:12px;margin-bottom:10px}
 @media(max-width:360px){.brand span{font-size:9px}header{padding:13px;gap:6px}}
+#manualOpen{background:#fff9ea;border:1px solid #b77a2e;color:#704213;margin:0 0 14px}
+#manualBox{margin-bottom:14px}#manualBox button{margin-top:9px}#manualBox small{display:block;margin-top:8px}
+#manualStatus{color:#205c57}#manualHelp{font-weight:650}

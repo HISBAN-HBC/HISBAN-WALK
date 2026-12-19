@@ -80,7 +80,7 @@ class View{
    ctx.beginPath();ctx.moveTo(0,-25);ctx.lineTo(9,-10);ctx.lineTo(0,-14);ctx.lineTo(-9,-10);ctx.closePath();
    ctx.fillStyle=s.source==="pdr"?"#b87733":"#167f95";ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.fill();ctx.stroke();ctx.restore()
   }
-  dot(this.pin,"#705395","نقطة مختارة");
+  if(this.data.manualBase)dot(this.data.manualBase,"#176d62","موقعي المختار");if(this.data.manualAim)dot(this.data.manualAim,"#774396","المعلم");dot(this.pin,"#705395","نقطة مختارة");
   let metres=niceDistance(metersPerPixel(this.center.lat,this.z)*90),px=metres/metersPerPixel(this.center.lat,this.z);ctx.fillStyle="#fffef3";ctx.fillRect(8,this.h-31,px+12,24);ctx.fillStyle="#173d39";ctx.strokeStyle="#173d39";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(14,this.h-13);ctx.lineTo(14+px,this.h-13);ctx.stroke();ctx.font="11px system-ui";ctx.fillText(kmLabel(metres),14+px/2,this.h-16);ctx.fillStyle="#173d39";ctx.font="bold 15px system-ui";ctx.fillText("ش ↑",this.w-25,25);
   let status=!detailed?"عرض عام للجزائر · كبّر لرؤية الطرق":missing.size?"بعض تفاصيل المنطقة غير مخزنة أو قيد التحميل":"الطرق المتوفرة في المصدر (لا تعني صلاحية المرور)";if(detailed&&!lines.length&&!missing.size)status="لا تتوفر طرق مرسومة في هذا النطاق من البيانات؛ لا يعني ذلك عدم وجودها.";this.options.status?.(detailStatus&&detailed&&!missing.size?detailStatus:status);
  }

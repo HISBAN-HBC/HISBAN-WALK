@@ -56,7 +56,7 @@ function updateCourse(s,p,gap){
 function accept(s,f,now){
  if(!validFix(f,now)||s.status!=="active"||f.t<=s.lastFix.t)return false;
  let p=point(f),dt=(p.t-s.lastFix.t)/1000;
- if(dt<=60&&distance(s.lastFix,p)>4*dt+s.lastFix.accuracy+p.accuracy+10)return false;
+ if(s.lastFix.src!=="manual"&&dt<=60&&distance(s.lastFix,p)>4*dt+s.lastFix.accuracy+p.accuracy+10)return false;
  let wasPdr=s.source==="pdr";
  let gap=s.pendingGap||s.source==="lost"||((p.t-s.lastFix.t)>MAX_AGE&&!wasPdr)||(wasPdr&&distance(s.pos,p)>3);
  // The correction after PDR must never be drawn as an observed movement.

@@ -1,11 +1,22 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#143737"><title>حُسبان | الملاحة الصحراوية</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="stylesheet" href="style.css"></head>
-<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.8</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
+<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.8.1</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
 <main><div role="status" id="audioError" hidden></div>
 <div id="notice" role="status" aria-live="polite">ثبّت الانطلاق قبل المشي.</div>
 <section class="card simple">
 <div class="main-actions"><button id="gps" class="primary action"><span class="action-icon">◎</span><strong>انطلاق</strong><small id="startLabel">تثبيت GPS</small></button><button id="destination" class="action"><span class="action-icon">⌖</span><strong>الوجهة</strong><small id="destLabel">اختيار المكان</small></button><button id="return" class="action return" disabled><span class="action-icon">↶</span><strong>العودة</strong><small>إلى الانطلاق</small></button></div>
 <div id="choosePanel" hidden><label for="search">اسم الوجهة</label><input id="search" type="search" placeholder="حي، شارع، مسجد، صيدلية…" autocomplete="off"><div id="results"></div><button id="noDest" class="quiet">بدون وجهة محددة</button></div>
 </section>
+<button id="manualOpen" hidden>المشي دون Location من نقطة أعرفها</button>
+<section id="manualBox" class="card" hidden>
+<h2>ضبط المشي دون GPS</h2>
+<p id="manualHelp"></p>
+<button id="manualLast">ما زلت عند آخر نقطة GPS</button>
+<label for="strideCm">طول خطوتي المقاس بالسنتيمتر</label>
+<input type="number" id="strideCm" min="35" max="120" inputmode="decimal" placeholder="مسافة 10 خطوات بالسنتيمتر ÷ 10">
+<small>اختر نقطة تعرفها ضمن نحو 10 م. تجربة مشي حتى نحو 45 م أو 90 ثانية، وقد تنتهي قبل ذلك. بعد البدء وجّه أعلى الشاشة مع مشيك.</small>
+<p id="manualStatus"></p>
+<button id="manualGo" class="primary" disabled>الهاتف موجّه للمعلم، ابدأ التقدير</button>
+<button id="manualCancel">إلغاء</button></section>
 <aside id="guide" hidden aria-label="إرشاد المشي"><b id="arrow" dir="ltr" aria-hidden="true"></b><div><strong id="cue" aria-live="polite"></strong><small id="cueNote"></small></div><div class="remaining"><small id="remainLabel"></small><strong id="remain"></strong></div></aside>
 <section class="card map-card">
 <div class="map-header"><div><h2 id="mapTitle">مسار الرحلة</h2><p id="mapStatus" class="muted">جارٍ إعداد الخريطة…</p></div><span class="map-tag">OSM</span></div>
