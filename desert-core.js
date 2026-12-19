@@ -4,7 +4,7 @@ const MAX_FIX=30, MAX_AGE=8000, MAX_PDR=100, MAX_PDR_TIME=90000, MAX_BUDGET=35, 
 const finite=Number.isFinite, distance=(a,b)=>M.inverse(a,b).distance;
 const point=(p,src="gps",gap=false)=>({...M.coord(p),t:p.t,accuracy:p.accuracy,src,gap});
 function meanAngle(a){let x=0,y=0;for(let h of a){x+=Math.cos(h*Math.PI/180);y+=Math.sin(h*Math.PI/180)}return M.wrap(Math.atan2(y,x)*180/Math.PI)}
-function newTrip(f,dest=null){let p=point(f);return {version:4,origin:p,pos:p,lastFix:p,dest,source:"gps",status:"active",mode:"out",measurements:[],returnPath:[],returnTrail:[],returnStart:null,returnAt:null,cal:null,legs:[],calPoints:[p],steps:[],lastBad:f.t,anchorBad:false,estimated:0,budget:p.accuracy,pendingGap:false,reason:"",pdrLast:null,course:null,courseAnchor:p}}
+function newTrip(f,dest=null){let p=point(f);return {version:5,origin:p,pos:p,lastFix:p,dest,source:"gps",status:"active",mode:"out",measurements:[],returnPath:[],returnTrail:[],returnStart:null,returnAt:null,cal:null,legs:[],calPoints:[p],steps:[],lastBad:f.t,anchorBad:false,estimated:0,budget:p.accuracy,pendingGap:false,reason:"",pdrLast:null,course:null,courseAnchor:p}}
 function validFix(f,now){try{M.coord(f);return finite(f.accuracy)&&f.accuracy>=0&&f.accuracy<=MAX_FIX&&finite(f.t)&&f.t<=now+1000&&now-f.t<=5000}catch{return false}}
 function append(s,p,force=false){
  let last=s.measurements.at(-1)||s.origin, ret=s.mode==="back", target=ret?s.returnTrail:s.measurements;
@@ -17,25 +17,34 @@ function append(s,p,force=false){
 function addStep(s,t,h){if(s.status!=="active"||!finite(t)||!finite(h))return;if(s.steps.length&&s.steps.at(-1).t>=t)return;s.steps.push({t,h:M.wrap(h)});while(s.steps.length>2400||s.steps.length&&t-s.steps[0].t>240000)s.steps.shift()}
 function lose(s,reason){s.source="lost";s.pendingGap=true;s.reason=reason;s.course=null;s.pdrLast=null}
 function interrupted(s,t){if(!s)return;s.lastBad=t;s.calPoints=[];s.legs=[];s.cal=null;s.anchorBad=true;if(s.source==="pdr")lose(s,"انقطعت قياسات الحركة؛ آخر موضع فقط.")}
+const CAL_MAX_ACCURACY=15;
 function calibrate(s,p){
- if(p.accuracy>8||s.anchorBad){s.calPoints=[];return}
- // Sliding window: an early turn or short first leg must not permanently
- // disqualify a later straight section. Two independent directions required.
- s.calPoints=s.calPoints.filter(q=>q.accuracy<=8&&q.t>=s.lastBad&&p.t-q.t<=120000).slice(-120);
+ if(p.accuracy>CAL_MAX_ACCURACY||s.anchorBad){s.calPoints=[];return}
+ // For typical phone fixes (10–15m reported accuracy), require longer,
+ // multi-fix, straight segments; never silently lower the quality threshold.
+ s.calPoints=s.calPoints.filter(q=>q.accuracy<=CAL_MAX_ACCURACY&&q.t>=s.lastBad&&p.t-q.t<=180000).slice(-180);
  for(let i=0;i<s.calPoints.length;i++){
-  let a=s.calPoints[i],r=M.inverse(a,p),good=a.accuracy<=5&&p.accuracy<=5;
-  let minimum=good?35:45;
-  if(r.distance<minimum||r.distance>100)continue;
+  let a=s.calPoints[i],r=M.inverse(a,p),qs=s.calPoints.slice(i),worst=Math.max(p.accuracy,...qs.map(q=>q.accuracy)),good=worst<=5,medium=worst<=8;
+  let minimum=good?35:medium?45:Math.max(60,6*worst);
+  if(r.distance<minimum||r.distance>150||(!medium&&qs.length<5))continue;
   let st=s.steps.filter(q=>q.t>a.t&&q.t<=p.t);
   let length=r.distance/st.length,h=st.length?meanAngle(st.map(q=>q.h)):null;
-  let straight=s.calPoints.slice(i).every(q=>{let z=M.inverse(a,q);return z.distance<5||Math.abs(z.distance*Math.sin(M.lon(z.bearing-r.bearing)*Math.PI/180))<=(good?6:8)});
-  if(st.length<(good?30:35)||length<.35||length>1.2||!straight||!st.every(q=>M.ang(q.h,h)<18))continue;
-  let leg={bearing:r.bearing,raw:h,length,offset:M.lon(r.bearing-h)};
+  let straight=qs.every(q=>{let z=M.inverse(a,q);if(z.distance<5)return true;let angle=M.lon(z.bearing-r.bearing)*Math.PI/180;return Math.abs(z.distance*Math.sin(angle))<=(good?6:medium?8:worst)&&z.distance*Math.cos(angle)>=-worst&&z.distance*Math.cos(angle)<=r.distance+worst});
+  if(st.length<(good?30:medium?35:40)||length<.35||length>1.2||!straight||!st.every(q=>M.ang(q.h,h)<18))continue;
+  let leg={bearing:r.bearing,raw:h,length,offset:M.lon(r.bearing-h),distance:r.distance,accuracy:worst,fixes:qs.length+1};
   let match=s.legs.find(q=>M.ang(q.bearing,leg.bearing)>=45&&M.ang(q.offset,leg.offset)<=12&&Math.abs(q.length-leg.length)/Math.min(q.length,leg.length)<=.15);
-  if(match)s.cal={length:(match.length+leg.length)/2,offset:M.lon(meanAngle([match.offset,leg.offset]))};
+  if(match)s.cal={length:(match.length+leg.length)/2,offset:M.lon(meanAngle([match.offset,leg.offset])),at:p.t,quality:"two-leg"};
   s.legs.push(leg);s.legs=s.legs.slice(-6);s.calPoints=[p];return;
  }
  s.calPoints.push(p);
+}
+function readiness(s,now,sensors){
+ if(!s||s.status!=="active"||s.source!=="gps")return {ok:false,code:"NO_FIX",reason:"يلزم موقع حديث أولًا."};
+ if(!s.cal)return {ok:false,code:"NO_CAL",reason:"المعايرة لم تكتمل (مقطعان مستقيمان مختلفا الاتجاه)."};
+ if(s.anchorBad||s.lastBad>s.lastFix.t)return {ok:false,code:"GAP",reason:"انقطعت القياسات بعد آخر تثبيت."};
+ if(!sensors||!sensors.ready||now-sensors.motion>1000||now-sensors.heading>1200||sensors.motion>now+100||sensors.heading>now+100)return {ok:false,code:"SENSOR",reason:"الحركة أو الاتجاه المطلق غير متاح باستمرار."};
+ if(now-s.lastFix.t<0||now-s.lastFix.t>5000||s.lastFix.accuracy>20)return {ok:false,code:"STALE",reason:"انتظر GPS حديثًا بدقة معلنة 20 م أو أفضل."};
+ return {ok:true,code:"READY",reason:"جاهز لاختبار قصير بمستشعرات الهاتف."};
 }
 function updateCourse(s,p,gap){
  if(gap||!s.courseAnchor){s.course=null;s.courseAnchor=p;return}
@@ -54,12 +63,12 @@ function accept(s,f,now){
  if(gap){p.gap=true;s.calPoints=[];s.legs=[];s.cal=null}
  s.anchorBad=false;calibrate(s,p);updateCourse(s,p,gap||wasPdr);s.lastFix=p;s.pos=p;s.source="gps";s.estimated=0;s.budget=p.accuracy;s.reason="";s.pendingGap=false;s.pdrLast=null;s.preReturnGap=false;append(s,p,gap);return true;
 }
-function refresh(s,now,sensors){
+function refresh(s,now,sensors,force=false){
  if(!s||s.status!=="active")return;
  if(now-s.lastFix.t<0){lose(s,"تغير وقت الهاتف؛ يلزم موقع جديد.");return}
- if(now-s.lastFix.t<=MAX_AGE||s.source==="lost")return;
+ if((s.source!=="pdr"&&!force&&now-s.lastFix.t<=MAX_AGE)||s.source==="lost")return;
  let anchor=s.lastFix,st=s.steps.filter(q=>q.t>anchor.t&&q.t<=now);
- if(!s.cal||s.anchorBad||s.lastBad>anchor.t||!sensors||!sensors.ready||now-sensors.motion>1000||now-sensors.heading>1200||now-anchor.t>MAX_PDR_TIME){lose(s,"لا توجد قياسات مستمرة ومعايرة كافية دون GPS؛ المسار محفوظ.");return}
+ if(!s.cal||!finite(s.cal.length)||s.cal.length<.35||s.cal.length>1.2||!finite(s.cal.offset)||s.anchorBad||s.lastBad>anchor.t||!sensors||!sensors.ready||now-sensors.motion>1000||now-sensors.heading>1200||now-anchor.t>MAX_PDR_TIME){lose(s,"لا توجد قياسات مستمرة ومعايرة كافية دون GPS؛ المسار محفوظ.");return}
  let travelled=st.length*s.cal.length,budget=anchor.accuracy+travelled*.55;
  if(travelled>MAX_PDR||budget>MAX_BUDGET){lose(s,"بلغ التقدير حد التجربة؛ لا يوجد موقع حالي موثوق.");return}
  // Replay each measured step, preserving turns, rather than one straight chord
@@ -70,6 +79,7 @@ function refresh(s,now,sensors){
    // GPS may have provided a newer fix than the last saved breadcrumb.
    const tail=s.mode==="back"?s.returnTrail.at(-1)||s.returnStart:s.measurements.at(-1)||s.origin;
    if(tail&&distance(tail,anchor)>.1)append(s,anchor,true);
+   if(s.status!=="active")return;
    s.course=null;
  }
  s.source="pdr";s.estimated=travelled;s.budget=budget;s.reason="تقدير قصير من الخطوات والاتجاه؛ قد ينحرف.";
@@ -94,7 +104,7 @@ function startReturn(s,now=Date.now()){
  s.returnPath=trace.slice();s.returnStart={...s.pos};s.returnAt=now;s.returnTrail=[];s.mode="back";return true;
 }
 function restore(s){
- if(!s||![3,4].includes(s.version)||!s.origin||!Array.isArray(s.measurements)||!s.lastFix||!s.pos)return null;
+ if(!s||![3,4,5].includes(s.version)||!s.origin||!Array.isArray(s.measurements)||!s.lastFix||!s.pos)return null;
  let resume=s.status==="active"||(s.version===3&&s.status==="paused"&&/انقطعت الجلسة|لم يُسمح بالموقع|تعذر استئناف/.test(s.reason||""));
  if(s.version===3){
    s.returnTrail=[];s.returnStart=null;
@@ -106,10 +116,10 @@ function restore(s){
      s.measurements=s.measurements.filter(p=>p.t<=last.t);
    }
  }
- s.version=4;s.returnTrail=Array.isArray(s.returnTrail)?s.returnTrail:[];s.returnPath=Array.isArray(s.returnPath)?s.returnPath:[];
+ s.version=5;s.returnTrail=Array.isArray(s.returnTrail)?s.returnTrail:[];s.returnPath=Array.isArray(s.returnPath)?s.returnPath:[];
  s.source="lost";s.pendingGap=true;s.status=resume?"active":"paused";s.cal=null;s.legs=[];s.steps=[];s.calPoints=[];s.anchorBad=true;s.course=null;s.courseAnchor=null;s.pdrLast=null;
  s.reason=resume?"المسار محفوظ؛ جارٍ استعادة الموقع تلقائيًا.":"التسجيل متوقف؛ آخر موضع محفوظ.";return s;
 }
 function course(s,now){return s&&s.status==="active"&&s.source!=="lost"&&s.course?.src===s.source&&now>=s.course.t&&now-s.course.t<=(s.source==="pdr"?2500:8000)?s.course.bearing:null}
-return {MAX_FIX,MAX_AGE,MAX_PDR,MAX_BUDGET,newTrip,validFix,accept,addStep,interrupted,refresh,startReturn,restore,course,lose};
+return {MAX_FIX,MAX_AGE,MAX_PDR,MAX_BUDGET,newTrip,validFix,accept,addStep,interrupted,refresh,startReturn,restore,course,lose,readiness,CAL_MAX_ACCURACY};
 });
