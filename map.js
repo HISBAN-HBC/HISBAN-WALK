@@ -27,10 +27,11 @@ class PackStore{
  async saveAll(progress,allowed=()=>true){let done=0,failed=0,bytes=0,lastError="",total=Object.keys(this.atlas.packs).length;for(let [k,v] of Object.entries(this.atlas.packs)){if(!allowed())return {done,failed,total,cancelled:true};try{await this.getResponse(k,true);done++;bytes+=v.bytes}catch(e){failed++;lastError=e.message}progress({done,failed,total,bytes,lastError})}return {done,failed,total,lastError}}
 }
 class View{
- constructor(canvas,atlas,options){this.canvas=canvas;this.ctx=canvas.getContext("2d");this.atlas=atlas;this.options=options;this.pack=new PackStore(atlas);this.center={lat:28.7,lon:2.7};this.z=4.35;this.data={};this.pin=null;this.frame=null;this.lastOrigin="";this.lastDest="";this.w=0;this.h=0;this.pointer=new Map;this.failed=new Set;this.loading=new Set;this.roadBoxes=new WeakMap;this.saveBusy=false;this.stopped=false;this.setupEvents();this.schedule()}
+ constructor(canvas,atlas,options){this.canvas=canvas;this.ctx=canvas.getContext("2d");this.atlas=atlas;this.options=options;this.pack=new PackStore(atlas);this.center={lat:28.7,lon:2.7};this.z=4.35;this.data={};this.pin=null;this.frame=null;this.lastOrigin="";this.lastDest="";this.w=0;this.h=0;this.pointer=new Map;this.failed=new Set;this.loading=new Set;this.roadBoxes=new WeakMap;this.saveBusy=false;this.stopped=false;this.follow=true;this.setupEvents();this.schedule()}
  resize(){let r=this.canvas.getBoundingClientRect();if(r.width<10||r.height<10)return false;let d=Math.min(globalThis.devicePixelRatio||1,2),w=Math.round(r.width*d),h=Math.round(r.height*d);this.w=r.width;this.h=r.height;this.d=d;if(this.canvas.width!==w)this.canvas.width=w;if(this.canvas.height!==h)this.canvas.height=h;return true}
  schedule(){if(this.frame!==null)return;this.frame=requestAnimationFrame(()=>{this.frame=null;this.draw()})}
  focus(p,z=15){if(!p||!finite(p.lat)||!finite(p.lon))return;this.center={lat:p.lat,lon:p.lon};this.z=clamp(z,4,19);this.schedule()}
+ followPosition(p){if(!this.follow)return;if(this.z<13){this.focus(p,17);return}let [x,y]=this.screen(p.lat,p.lon);if(x<this.w*.19||x>this.w*.81||y<this.h*.19||y>this.h*.81)this.focus(p,this.z)}
  national(){this.focus({lat:28.7,lon:2.7},4.35)}
  getBounds(){let c=project(this.center.lat,this.center.lon,this.z),a=unproject(c[0]-this.w/2,c[1]+this.h/2,this.z),b=unproject(c[0]+this.w/2,c[1]-this.h/2,this.z);return {west:a.lon,east:b.lon,south:a.lat,north:b.lat}}
  screen(lat,lon){let p=project(lat,lon,this.z),c=project(this.center.lat,this.center.lon,this.z);return [p[0]-c[0]+this.w/2,p[1]-c[1]+this.h/2]}
@@ -41,7 +42,7 @@ class View{
  update(data){this.data=data||{};let o=data.origin,d=data.dest;let ok=o?o.lat+","+o.lon:"",dk=d?d.lat+","+d.lon:"";if(ok&&ok!==this.lastOrigin){this.focus(o,15);this.pin=null}if(dk&&dk!==this.lastDest){this.focus(d,15);this.pin=null}this.lastOrigin=ok;this.lastDest=dk;if(!this.options.canSelect?.()&&this.pin)this.pin=null;this.options.selection?.(this.pin,!this.options.canSelect?.());this.schedule()}
  setupEvents(){let c=this.canvas,point=e=>{let r=c.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
   c.addEventListener("pointerdown",e=>{let p=point(e);c.setPointerCapture(e.pointerId);this.pointer.set(e.pointerId,{...p,sx:p.x,sy:p.y,moved:false});if(this.pointer.size>1)for(let v of this.pointer.values())v.moved=true});
-  c.addEventListener("pointermove",e=>{if(!this.pointer.has(e.pointerId))return;let prev=this.pointer.get(e.pointerId),p=point(e),all=Array.from(this.pointer.values());if(all.length===2){let other=all.find(v=>v!==prev),before=Math.hypot(prev.x-other.x,prev.y-other.y),after=Math.hypot(p.x-other.x,p.y-other.y);if(before>5&&after>5)this.zoomBy(Math.log2(after/before),(p.x+other.x)/2,(p.y+other.y)/2);prev.moved=true}else{if(Math.hypot(p.x-prev.sx,p.y-prev.sy)>5)prev.moved=true;if(prev.moved)this.move(p.x-prev.x,p.y-prev.y)}prev.x=p.x;prev.y=p.y});
+  c.addEventListener("pointermove",e=>{if(!this.pointer.has(e.pointerId))return;let prev=this.pointer.get(e.pointerId),p=point(e),all=Array.from(this.pointer.values());if(all.length===2){let other=all.find(v=>v!==prev),before=Math.hypot(prev.x-other.x,prev.y-other.y),after=Math.hypot(p.x-other.x,p.y-other.y);if(before>5&&after>5)this.zoomBy(Math.log2(after/before),(p.x+other.x)/2,(p.y+other.y)/2);prev.moved=true}else{if(Math.hypot(p.x-prev.sx,p.y-prev.sy)>5)prev.moved=true;if(prev.moved){this.follow=false;this.move(p.x-prev.x,p.y-prev.y)}}prev.x=p.x;prev.y=p.y});
   let end=(e,tap)=>{let p=this.pointer.get(e.pointerId);this.pointer.delete(e.pointerId);if(p&&tap&&!p.moved&&this.options.canSelect?.()){this.pin=this.location(p.x,p.y);this.options.selection?.(this.pin,false);this.schedule()}};
   c.addEventListener("pointerup",e=>end(e,true));c.addEventListener("pointercancel",e=>end(e,false));c.addEventListener("wheel",e=>{e.preventDefault();let p=point(e);this.zoomBy(e.deltaY<0?.5:-.5,p.x,p.y)},{passive:false});
   if(typeof ResizeObserver==="function")new ResizeObserver(()=>this.schedule()).observe(c);else window.addEventListener("resize",()=>this.schedule());
@@ -58,11 +59,25 @@ class View{
   let taken=[];ctx.font="600 12px system-ui, sans-serif";ctx.textAlign="center";ctx.textBaseline="bottom";
   let maxRank=this.z<7?0:this.z<9?1:this.z<12?2:this.z<14?3:this.z<16?4:5;for(let p of this.atlas.places){if(p[4]>maxRank)break;let lat=p[1]/1e5,lon=p[0]/1e5;if(!contains(bounds,lat,lon))continue;let [x,y]=this.screen(lat,lon),w=ctx.measureText(p[2]).width+7,box=[x-w/2,y-18,x+w/2,y+5];if(taken.some(b=>b[0]<box[2]&&b[2]>box[0]&&b[1]<box[3]&&b[3]>box[1]))continue;taken.push(box);ctx.fillStyle=p[4]===5?"#905532":"#40564b";ctx.beginPath();ctx.arc(x,y,2.6,0,Math.PI*2);ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#fffef6";ctx.strokeText(p[2],x,y-4);ctx.fillText(p[2],x,y-4);if(taken.length>110)break}
   let s=this.data.trip,origin=s?.origin||this.data.origin,dest=s?.dest||this.data.dest,current=s?.pos;
-  // Show observed trail segments only. Dotted segments are sensor estimates;
-  // a missing interval is never bridged by an invented line.
-  if(s&&Array.isArray(s.measurements)){let pts=s.mode==="back"?s.returnPath:[s.origin,...s.measurements];for(let i=1;i<pts.length;i++){let a=pts[i-1],b=pts[i];if(b.gap)continue;let [x,y]=this.screen(a.lat,a.lon),[u,v]=this.screen(b.lat,b.lon);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.strokeStyle=s.mode==="back"?"#b87733":"#128079";ctx.setLineDash(a.src==="pdr"||b.src==="pdr"?[4,4]:[]);ctx.lineWidth=3.5;ctx.stroke()}ctx.setLineDash([])}
+  // Gold: frozen outward route. Blue: separately recorded actual return.
+  // Missing intervals are never bridged, and sensor-derived segments are dashed.
+  const drawTrail=(pts,color)=>{for(let i=1;i<pts.length;i++){
+   let a=pts[i-1],b=pts[i];if(b.gap)continue;
+   let [x,y]=this.screen(a.lat,a.lon),[u,v]=this.screen(b.lat,b.lon);
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.strokeStyle=color;ctx.setLineDash(a.src==="pdr"||b.src==="pdr"?[4,4]:[]);
+   ctx.lineWidth=3.5;ctx.stroke()
+  }ctx.setLineDash([])};
+  if(s&&Array.isArray(s.measurements)){
+   if(s.mode==="back"){drawTrail(s.returnPath||[],"#b87733");drawTrail([...(s.returnStart?[s.returnStart]:[]),...(s.returnTrail||[])],"#167f95")}
+   else drawTrail([s.origin,...s.measurements],"#128079")
+  }
   const dot=(p,c,name)=>{if(!p)return;let [x,y]=this.screen(p.lat,p.lon);ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();ctx.fillStyle="#153d3c";ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.font="700 12px system-ui";ctx.strokeText(name,x,y-11);ctx.fillText(name,x,y-11)};
   dot(origin,"#145953","انطلاق");dot(dest,"#b87733","وجهة");if(current){let [x,y]=this.screen(current.lat,current.lon),budget=this.options.budget?.(s);if(finite(budget)){let radius=budget/metersPerPixel(current.lat,this.z);ctx.fillStyle="#157e7b20";ctx.strokeStyle="#157e7b";ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,Math.min(radius,1e5),0,Math.PI*2);ctx.fill();ctx.stroke();ctx.setLineDash([])}dot(current,s.source==="lost"?"#9e694f":"#167f95",s.source==="gps"?"موقع الهاتف":s.source==="pdr"?"تقديري":"آخر موضع")}
+  if(current&&s?.source!=="lost"&&finite(this.data.bearing)){
+   let [x,y]=this.screen(current.lat,current.lon);ctx.save();ctx.translate(x,y);ctx.rotate(this.data.bearing*rad);
+   ctx.beginPath();ctx.moveTo(0,-25);ctx.lineTo(9,-10);ctx.lineTo(0,-14);ctx.lineTo(-9,-10);ctx.closePath();
+   ctx.fillStyle=s.source==="pdr"?"#b87733":"#167f95";ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.fill();ctx.stroke();ctx.restore()
+  }
   dot(this.pin,"#705395","نقطة مختارة");
   let metres=niceDistance(metersPerPixel(this.center.lat,this.z)*90),px=metres/metersPerPixel(this.center.lat,this.z);ctx.fillStyle="#fffef3";ctx.fillRect(8,this.h-31,px+12,24);ctx.fillStyle="#173d39";ctx.strokeStyle="#173d39";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(14,this.h-13);ctx.lineTo(14+px,this.h-13);ctx.stroke();ctx.font="11px system-ui";ctx.fillText(kmLabel(metres),14+px/2,this.h-16);ctx.fillStyle="#173d39";ctx.font="bold 15px system-ui";ctx.fillText("ش ↑",this.w-25,25);
   let status=!detailed?"عرض عام للجزائر · كبّر لرؤية الطرق":missing.size?"بعض تفاصيل المنطقة غير مخزنة أو قيد التحميل":"الطرق المتوفرة في المصدر (لا تعني صلاحية المرور)";if(detailed&&!lines.length&&!missing.size)status="لا تتوفر طرق مرسومة في هذا النطاق من البيانات؛ لا يعني ذلك عدم وجودها.";this.options.status?.(status);
