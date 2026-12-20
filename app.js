@@ -2,31 +2,63 @@
 const $=id=>document.getElementById(id),M=NavMath,D=Desert,W=Walk,V=WalkValidation,KEY="hisban-walk-desert-v03";
 let trip=null,dest=null,watch=null,starting=false,selecting=false,storageOK=true,gpsError="",map=null,watchToken=0,watchSince=0,permissionDenied=false,initialTimer=null,wake=null,wakePending=false,testMode=false,shadow=null,diagnostic={motion:0,absolute:0,relative:0,steps:0,gaps:0},lastTrial=null;
 try{let p=JSON.parse(localStorage.getItem(KEY)||"null");if(p){trip=D.restore(p.trip);dest=p.dest||trip?.dest||null;lastTrial=p.lastTrial||null;if(lastTrial?.active)lastTrial={...lastTrial,active:false,reason:"أعيد فتح التطبيق؛ توقفت المقارنة."}}}catch{storageOK=false}
-let detector=new W.Detector(),raw=null,lastHead=0,lastMotion=0,candidate=null,sensorStarted=false,sensorPermission="unknown";
+let detector=new W.Detector(),raw=null,lastHead=0,lastMotion=0,sensorStarted=false,sensorPermission="unknown";
 let setup=false,base=null,aim=null,frame=null,manual=!!trip?.manualMode,relative=null,relativeTime=0,abs=null,absTime=0;
 let previousLength=trip?.savedStride||null;
-let checkOnly=false,stepStart=0,observed=0,liveMotion=[],liveAbs=[],liveRel=[],lastSignal=null;
+let checkOnly=false,stepStart=0,observed=0,liveMotion=[],liveAbs=[],liveRel=[];
+let testLog=null,held=false;
+function stopCheck(why){
+ if(!checkOnly)return;
+ checkOnly=false;held=true;
+ const count=observed-stepStart;
+ testLog.count=count;testLog.end=why;testLog.durationMs=Math.round(performance.now()-testLog.t0);
+ $("checkResult").textContent="خطوات الفحص الأخير · "+count+" · "+why;
+ $("liveSteps").textContent="الخطوات "+count;
+ $("liveHint").textContent=why+" · انتهى العدّ. قارن النتيجة بعدد خطواتك الفعلي.";
+ $("liveState").textContent="نتيجة الفحص";
+ $("saveSignals").hidden=false;
+ if(trip?.status==="active"&&!manual&&!permissionDenied)watchGps(true);
+ render()
+}
+function autoEnd(){
+ if(!checkOnly)return false;
+ const dt=performance.now()-testLog.t0;
+ if(testLog.last!=null&&dt-testLog.last>2500){stopCheck("توقفت النبضات");return true}
+ if(dt>=20000){stopCheck("انتهى الوقت");return true}
+ return false
+}
+$("finishSteps").onclick=()=>stopCheck("أوقفت الفحص");
+$("saveSignals").onclick=()=>{
+ if(!testLog||checkOnly)return;
+ const {samples,count,durationMs,end,beats}=testLog;
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({version:"0.8.3",columns:["elapsedMs","accelerationMagnitude"],count,durationMs,end,beats,samples})],{type:"application/json"}));
+ a.download="hisban-steps.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
 function liveInfo(){
  const now=Date.now(),min=now-3000;
  for(let a of [liveMotion,liveAbs,liveRel])while(a.length&&a[0]<min)a.shift();
  const m=liveMotion.length&&now-liveMotion.at(-1)<=1000;
  const a=liveAbs.length&&now-liveAbs.at(-1)<=1200,r=liveRel.length&&now-liveRel.at(-1)<=1200;
- const show=checkOnly||setup||trip?.status==="active";
+ const show=held||checkOnly||setup||trip?.status==="active";
+ $("finishSteps").hidden=!checkOnly;
+ if(held&&!checkOnly){$("liveRate").textContent="";$("liveBox").hidden=false;$("checkSteps").textContent="إعادة فحص الخطوات";$("checkSteps").hidden=false;return}
  $("checkSteps").hidden=setup||starting||!!(trip&&trip.status==="active"&&trip.source!=="lost");
  $("liveBox").hidden=!show;
- if(!checkOnly)$("checkSteps").textContent="فحص 10 خطوات دون GPS";if(!show){$("liveRate").textContent="";return}
+ if(!checkOnly)$("checkSteps").textContent="فحص الخطوات دون GPS";if(!show){$("liveRate").textContent="";return}
  const count=observed-stepStart;
  $("liveSteps").textContent="الخطوات "+count;
  $("liveState").textContent="حركة "+(m?"✓":"—")+" · اتجاه "+(a?"مطلق":r?"نسبي":"غير متاح");
  $("liveRate").textContent="آخر 3 ثوانٍ · حركة "+liveMotion.length+" · مطلق "+liveAbs.length+" · نسبي "+liveRel.length;
- $("liveHint").textContent=!m?"لا تصل قراءات حركة حديثة. افحص الإذن وأبقِ الشاشة مفتوحة.":!detector.ready?"تهيئة العدّاد… أمسك الهاتف أفقيًا.":!a&&!r?"العدّاد جاهز. لا يوجد اتجاه صالح، ضَع الهاتف أفقيًا.":checkOnly?"اختبار العدّ فقط. امشِ 10 خطوات وقارن العدد.":trip?.source==="lost"&&!setup?"العدّ مستقل عن الموقع. لتقدير المسار أكّد مكانك أدناه.":!count?"العدّاد جاهز للمشي.":"";
- $("checkSteps").textContent=checkOnly?"إنهاء فحص الخطوات":"فحص 10 خطوات دون GPS";
+ $("liveHint").textContent=!m?"لا تصل قراءات حركة حديثة. افحص الإذن وأبقِ الشاشة مفتوحة.":!detector.ready?"تهيئة العدّاد… أمسك الهاتف أفقيًا.":!a&&!r?"العدّاد جاهز. لا يوجد اتجاه صالح، ضَع الهاتف أفقيًا.":checkOnly?"امشِ بانتظام ثم توقّف. يبدأ العدّ بعد ثلاث خطوات متقاربة الإيقاع.":trip?.source==="lost"&&!setup?"العدّ مستقل عن الموقع. لتقدير المسار أكّد مكانك أدناه.":!count?"العدّاد جاهز للمشي.":"";
+ $("checkSteps").textContent=checkOnly?"إنهاء فحص الخطوات":"فحص الخطوات دون GPS";
  $("checkSteps").hidden=setup||!!(trip&&trip.status==="active"&&trip.source!=="lost");
 }
 $("checkSteps").onclick=()=>{
- if(checkOnly){checkOnly=false;if(trip?.status==="active"&&!manual&&!permissionDenied)watchGps(true);$("checkResult").textContent="خطوات الفحص الأخير · "+(observed-stepStart);$("checkSteps").textContent="فحص 10 خطوات دون GPS";render();return}
+ if(checkOnly){stopCheck("أوقفت الفحص");return}
  if(setup||starting||trip&&trip.status==="active"&&trip.source!=="lost")return;
- clearGps();detector.reset();lastSignal=false;candidate=null;checkOnly=true;stepStart=observed;$("checkResult").textContent="";enableSensors(true);render();$("liveBox").scrollIntoView?.({block:"center"});
+ held=false;testLog={samples:[],beats:[],t0:performance.now(),last:null};$("saveSignals").hidden=true;clearGps();detector.reset();checkOnly=true;stepStart=observed;$("checkResult").textContent="";enableSensors(true);render();$("liveBox").scrollIntoView?.({block:"center"});
 };
 
 function checkFrame(){
@@ -56,11 +88,11 @@ function leaveSetup(){
 $('manualOpen').onclick=()=>{
  if(!map||starting||trip&&trip.status==='active'&&trip.source!=='lost')return;
  clearGps();endInitial();stopTrial('بدء ضبط يدوي.');testMode=false;
- checkOnly=false;stepStart=observed;setup=true;selecting=true;base=aim=frame=null;relative=abs=null;absTime=relativeTime=0;
+ held=false;checkOnly=false;stepStart=observed;setup=true;selecting=true;base=aim=frame=null;relative=abs=null;absTime=relativeTime=0;
  $('choosePanel').hidden=true;map.pin=null;map.follow=false;
  if(trip)map.focus(trip.pos,18);
  if(previousLength)$('strideCm').value=String(Math.round(previousLength*100));
- detector.reset();lastSignal=false;candidate=null;raw=null;lastMotion=lastHead=0;enableSensors(true);render()
+ detector.reset();raw=null;lastMotion=lastHead=0;enableSensors(true);render()
 };
 $('manualCancel').onclick=()=>{leaveSetup();frame=null;if(trip?.status==='active'&&!manual&&!permissionDenied)watchGps(true);render()};
 $('manualLast').onclick=()=>{
@@ -90,7 +122,7 @@ $('manualGo').onclick=()=>{
   (trip.mode==='back'?trip.returnTrail:trip.measurements).push({...p})
  }
  Object.assign(trip,{status:'active',manualMode:true,source:'pdr',pos:p,lastFix:p,cal:{length,offset,quality:'landmark',at:t},steps:[],legs:[],calPoints:[],lastBad:t,anchorBad:false,estimated:0,budget:p.accuracy,pendingGap:false,preReturnGap:false,pdrLast:null,course:null,courseAnchor:null,reason:'',savedStride:length});
- previousLength=length;checkOnly=false;stepStart=observed;manual=true;candidate=null;detector.prevPeak=null;detector.peak=null;detector.armed=true;
+ previousLength=length;held=false;checkOnly=false;stepStart=observed;manual=true;detector.prevPeak=null;detector.peak=null;detector.armed=true;detector.steady=false;detector.period=null;detector.run=[];
  gpsError='';leaveSetup();save();render();map.follow=true;map.focus(p,18);keepAwake();
 };
 
@@ -99,7 +131,7 @@ function save(){if(trip?.cal?.quality==="two-leg"){previousLength=trip.cal.lengt
 function notice(s,lost=false){$("notice").textContent=s;$("notice").classList.toggle("lost",lost)}
 function sensors(){return {ready:detector.ready&&Number.isFinite(raw),motion:lastMotion,heading:lastHead}}
 function breakSensors(){
- let t=Date.now();diagnostic.gaps++;detector.reset();lastSignal=false;raw=null;lastMotion=lastHead=0;candidate=null;D.interrupted(trip,t);V.interrupt(shadow,t);
+ let t=Date.now();diagnostic.gaps++;detector.reset();raw=null;lastMotion=lastHead=0;D.interrupted(trip,t);V.interrupt(shadow,t);
 }
 function recordedStep(t,h){diagnostic.steps++;D.addStep(trip,t,h);V.step(shadow,t,h)}
 function tickTrial(now){if(!shadow)return;V.tick(shadow,now,sensors());lastTrial=V.result(shadow)}
@@ -124,15 +156,17 @@ function onMotion(e){
  if(!a||![a.x,a.y,a.z].every(Number.isFinite)){breakSensors();return}
  liveMotion.push(t);if(liveMotion.length>2000)liveMotion.shift();
  if(lastMotion&&(t<lastMotion||t-lastMotion>1000))breakSensors();lastMotion=t;
- let r=detector.push(performance.now(),Math.hypot(a.x,a.y,a.z));
+ const tm=performance.now(),v=Math.hypot(a.x,a.y,a.z);
+ if(autoEnd())return;
+ if(checkOnly&&testLog.samples.length<6000)testLog.samples.push([Math.round(tm-testLog.t0),Math.round(v*1000)/1000]);
+ const r=detector.push(tm,v,{t,h:raw!==null&&t-lastHead<=1200?raw:null});
  if(r.gap||r.invalid){breakSensors();return}
- if(r.candidate)lastSignal=true;
- if(r.step){observed+=lastSignal?2:1;lastSignal=false}
- if(checkOnly||setup||!trip||trip.status!=="active"||trip.source==="lost"||(!r.step&&!r.candidate))return;
- if(raw===null||t-lastHead>1200){candidate=null;D.interrupted(trip,t);V.interrupt(shadow,t);return}
- if(r.candidate){candidate={t,h:raw};return}
- if(candidate){recordedStep(candidate.t,candidate.h);candidate=null}
- recordedStep(t,raw);
+ if(!r.beats||setup)return;
+ observed+=r.beats.length;
+ if(checkOnly){testLog.last=tm-testLog.t0;for(let b of r.beats)testLog.beats.push(Math.round(b.t-testLog.t0));return}
+ if(!trip||trip.status!=="active"||trip.source==="lost")return;
+ if(r.beats.some(b=>!Number.isFinite(b.meta?.h))){D.interrupted(trip,t);V.interrupt(shadow,t);return}
+ for(const b of r.beats)recordedStep(b.meta.t,b.meta.h);
 }
 async function enableSensors(gesture=false){
  if(!sensorStarted){
@@ -216,9 +250,9 @@ function watchGps(force=false){
   if(token!==watchToken||(!starting&&trip?.status!=="active"))return;
   let f={lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,t:p.timestamp},n=Date.now();
   if(!D.validFix(f,n)){gpsError="بانتظار قراءة موقع أدق (30 م أو أفضل).";if(starting)notice(gpsError);return}
-  if(!trip){stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();lastSignal=false;raw=null;lastMotion=lastHead=0;candidate=null;if(n-f.t>1000)D.interrupted(trip,n);if(map){map.follow=true;map.focus(trip.origin,17)}}
+  if(!trip){stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();raw=null;lastMotion=lastHead=0;if(n-f.t>1000)D.interrupted(trip,n);if(map){map.follow=true;map.focus(trip.origin,17)}}
   else if(!D.accept(trip,f,n))return;
-  checkOnly=false;gpsError="";tickTrial(n);V.observe(shadow,f,n);if(shadow)lastTrial=V.result(shadow);save();render();keepAwake();
+  held=false;checkOnly=false;gpsError="";tickTrial(n);V.observe(shadow,f,n);if(shadow)lastTrial=V.result(shadow);save();render();keepAwake();
  },err=>{
   if(token!==watchToken)return;
   if(err.code===1){permissionDenied=true;clearGps();endInitial();gpsError="إذن الموقع مرفوض؛ فعّله من إعدادات الهاتف والمتصفح.";tryIndependent();save()}
@@ -227,7 +261,7 @@ function watchGps(force=false){
  },{enableHighAccuracy:true,maximumAge:0,timeout:15000})}catch{gpsError="تعذر تشغيل الموقع؛ أعد المحاولة.";watch=null;if(starting){endInitial();notice(gpsError,true)}render()}
 }
 function beginGps(){
- checkOnly=false;stepStart=observed;
+ held=false;checkOnly=false;stepStart=observed;
  if(starting||setup)return;
  if(manual){manual=false;frame=null;trip.manualMode=false;D.interrupted(trip,Date.now());D.lose(trip,"بانتظار قراءة موقع جديدة.");save()}
  if(!navigator.geolocation||!window.isSecureContext){notice("يتطلب التثبيت HTTPS وإذن الموقع.",true);return}
@@ -272,12 +306,12 @@ $("compareGps").onclick=()=>{
  shadow=V.create(trip,Date.now(),sensors());lastTrial=V.result(shadow);save();render();
 };
 $("stop").onclick=()=>{if(!trip)return;testMode=false;stopTrial("توقف التسجيل.");clearGps();releaseAwake();trip.status="paused";D.lose(trip,"توقف التسجيل؛ آخر موضع محفوظ.");breakSensors();save();render()};
-$("reset").onclick=()=>{if(!confirm("حذف سجل الرحلة الحالية؟"))return;checkOnly=false;stepStart=observed;manual=false;frame=null;if(setup)leaveSetup();testMode=false;stopTrial("رحلة جديدة.");shadow=null;lastTrial=null;diagnostic={motion:0,absolute:0,relative:0,steps:0,gaps:0};clearGps();releaseAwake();endInitial();trip=null;dest=null;breakSensors();save();render();map?.national()};
+$("reset").onclick=()=>{if(!confirm("حذف سجل الرحلة الحالية؟"))return;held=false;checkOnly=false;stepStart=observed;manual=false;frame=null;if(setup)leaveSetup();testMode=false;stopTrial("رحلة جديدة.");shadow=null;lastTrial=null;diagnostic={motion:0,absolute:0,relative:0,steps:0,gaps:0};clearGps();releaseAwake();endInitial();trip=null;dest=null;breakSensors();save();render();map?.national()};
 $("export").onclick=()=>{if(!trip)return;let blob=new Blob([JSON.stringify({trip,diagnostic,lastTrial,comparison:shadow?.comparisons||[]},null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="hisban-walk-trip.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)};
 if(window.HisbanAtlas){map=new WalkMap.View($("atlasCanvas"),HisbanAtlas,{canSelect:()=>selecting,selection:(p,blocked)=>{$("mapSelection").hidden=!p||blocked},status:t=>$("mapStatus").textContent=t,progress:(t,b)=>{$("mapProgress").textContent=t;$("mapDownload").disabled=b||trip?.status==="active"},budget:s=>s?.source==="gps"?s.pos.accuracy:s?.source==="pdr"?s.budget:null});$("mapPlus").onclick=()=>map.zoomBy(1);$("mapMinus").onclick=()=>map.zoomBy(-1);$("mapHome").onclick=()=>{map.follow=true;trip?map.focus(trip.pos,Math.max(map.z,15)):map.national()};$("mapNational").onclick=()=>{map.follow=false;map.national()};$("mapChoose").onclick=()=>{if(setup)return chooseManual();if(map.pin)setDest({...M.coord(map.pin),name:"نقطة على الخريطة"})};$("mapDownload").onclick=()=>map.saveAll();if(window.Details){map.combined=new WalkMap.PackStore({packs:{...HisbanAtlas.packs,...Details.meta.packs}});Details.init(map)}
 const packs=map.combined||map.pack;packs.count().then(n=>$("mapProgress").textContent=n+" / "+Object.keys(packs.atlas?.packs||HisbanAtlas.packs).length+" حزمة محفوظة. اختبر الخريطة دون إنترنت قبل الرحلة.").catch(()=>$("mapProgress").textContent="التخزين المحلي غير متاح.");}
 else $("mapStatus").textContent="ملفات الخريطة غير موجودة؛ احتفظ بملفات الإصدار السابق.";
-document.addEventListener("visibilitychange",()=>{if(document.hidden){save();releaseAwake()}else recover()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(checkOnly)stopCheck("غادرت الصفحة");save();releaseAwake()}else recover()});
 window.addEventListener("pagehide",()=>{save();releaseAwake()});
 window.addEventListener("pageshow",recover);
 window.addEventListener("online",recover);window.addEventListener("offline",recover);
@@ -286,7 +320,7 @@ if(navigator.permissions?.query)navigator.permissions.query({name:"geolocation"}
  p.addEventListener("change",()=>{permissionDenied=p.state==="denied";if(!permissionDenied){gpsError="";recover()}else{clearGps();endInitial();tryIndependent();save();render()}});
 }).catch(()=>{});
 setInterval(()=>{
- liveInfo();if(setup){manualUI();return}
+ if(autoEnd())return;liveInfo();if(setup){manualUI();return}
  if(!trip||trip.status!=="active")return;
  let old=trip.source,n=trip.measurements.length+trip.returnTrail.length,oldStep=trip.pdrLast,wasComparing=!!shadow?.active;
  // The network icon never determines GPS status.
