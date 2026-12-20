@@ -76,7 +76,7 @@ class View{
     if(pts.length<2)continue;
     ctx.beginPath();
     pts.forEach((p,i)=>{const [x,y]=this.screen(p.lat,p.lon);if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y)});
-    ctx.strokeStyle=color;ctx.lineWidth=4;ctx.setLineDash([5,3]);ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle=color;ctx.lineWidth=color==="#087ead"?3:6;ctx.setLineDash([5,3]);ctx.stroke();ctx.setLineDash([]);
    }
   }
   // Purple dashed trail is a comparison estimate only, never the navigation source.
