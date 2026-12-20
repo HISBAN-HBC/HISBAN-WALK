@@ -7,14 +7,23 @@ function heading(e){if(e.absolute!==true||![e.alpha,e.beta,e.gamma].every(finite
 function calibrate(a,b){if(!a||!b||![a.raw,a.truth,b.raw,b.truth].every(finite))throw Error("معايرة الاتجاه ناقصة");if(M.ang(a.truth,b.truth)<45||M.ang(a.raw,b.raw)<30)throw Error("استخدم اتجاهين حقيقيين يفصل بينهما 45° على الأقل");let x=M.lon(a.truth-a.raw),y=M.lon(b.truth-b.raw);if(M.ang(x,y)>15)throw Error("قراءتا الاتجاه غير متسقتين");return M.lon(x+M.lon(y-x)/2)}
 function stride(distance,steps){if(!finite(distance)||distance<10||distance>100||!Number.isInteger(steps)||steps<10||distance/steps<.3||distance/steps>1.3)throw Error("مسافة المعايرة 10–100 م، وطول الخطوة بين 0.30 و1.30 م");return distance/steps}
 class Detector{
-constructor(){this.reset()}reset(){this.base=null;this.last=null;this.peak=null;this.prevPeak=null;this.armed=true;this.quiet=0;this.samples=0;this.ready=false}
+constructor(){this.reset()}reset(){this.base=null;this.last=null;this.peak=null;this.prevPeak=null;this.armed=true;this.since=null;this.sum=0;this.samples=0;this.ready=false}
 push(t,v){if(!finite(t)||!finite(v)||v<0||v>40)return {invalid:true};if(this.last!==null&&(t<=this.last||t-this.last>POLICY.maxGap)){this.reset();return {gap:true}}
 let dt=this.last===null?0:t-this.last;this.last=t;if(this.base===null)this.base=v;
 const high=v-this.base;this.base+= (1-Math.exp(-dt/500))*high;this.samples++;
-if(Math.abs(high)<.25 && !this.ready)this.quiet+=dt;else if(!this.ready)this.quiet=0;
-if(this.quiet>=2000&&this.samples>=20)this.ready=true;
-if(!this.ready)return {};
-if(high>1.1&&this.armed){this.peak=t;this.armed=false}
+if(!this.ready){
+ if(this.since===null)this.since=t;
+ this.sum+=v;
+ // Warm up on a continuous stream with plausible gravity, even if the hand moves.
+ if(t-this.since>=1500&&this.samples>=15){
+   let mean=this.sum/this.samples;
+   if(mean>=7&&mean<=13){this.ready=true;this.base=mean}
+   else{this.since=t;this.samples=0;this.sum=0}
+ }
+ return {};
+}
+if(high>.78&&this.armed){this.peak=t;this.armed=false}
+if(this.peak!==null&&t-this.peak>420){this.peak=null;this.armed=true;return {}}
 if(high<.25&&!this.armed){this.armed=true;if(this.peak!==null){let p=this.peak;this.peak=null;const last=this.prevPeak; if(last!==null&&p-last<280)return {};this.prevPeak=p;if(last!==null&&p-last<=1300)return {step:true};return {candidate:true}}}
 return {}
 }

@@ -68,7 +68,7 @@ function refresh(s,now,sensors,force=false){
  if(now-s.lastFix.t<0){lose(s,"تغير وقت الهاتف؛ يلزم موقع جديد.");return}
  if((s.source!=="pdr"&&!force&&now-s.lastFix.t<=MAX_AGE)||s.source==="lost")return;
  let anchor=s.lastFix,st=s.steps.filter(q=>q.t>anchor.t&&q.t<=now);
- if(!s.cal||!finite(s.cal.length)||s.cal.length<.35||s.cal.length>1.2||!finite(s.cal.offset)||s.anchorBad||s.lastBad>anchor.t||!sensors||!sensors.ready||now-sensors.motion>1000||now-sensors.heading>1200||now-anchor.t>MAX_PDR_TIME){lose(s,"لا توجد قياسات مستمرة ومعايرة كافية دون GPS؛ المسار محفوظ.");return}
+ if(!s.cal||!finite(s.cal.length)||s.cal.length<.35||s.cal.length>1.2||!finite(s.cal.offset)||s.anchorBad||s.lastBad>anchor.t||!sensors||!sensors.ready||now-sensors.motion>1000||now-sensors.heading>1200||now-anchor.t>MAX_PDR_TIME){lose(s,now-anchor.t>MAX_PDR_TIME?"انتهت مدة التقدير.":!s.cal?"لم تكتمل معايرة المشي قبل فقد الموقع. المسار محفوظ.":s.anchorBad||s.lastBad>anchor.t?"انقطعت القياسات بعد آخر نقطة.":!sensors||now-sensors.motion>1000?"انقطعت قراءات الحركة.":now-sensors.heading>1200?"انقطع اتجاه الهاتف.":"العدّاد أو الاتجاه غير جاهز.");return}
  let travelled=st.length*s.cal.length,budget=anchor.accuracy+travelled*.55;
  if(travelled>MAX_PDR||budget>MAX_BUDGET){lose(s,"بلغ التقدير حد التجربة؛ لا يوجد موقع حالي موثوق.");return}
  // Replay each measured step, preserving turns, rather than one straight chord
