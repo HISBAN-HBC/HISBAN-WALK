@@ -1,5 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#143737"><title>حُسبان | الملاحة الصحراوية</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="stylesheet" href="style.css"></head>
-<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.8.3</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
+<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.8.4</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
 <main><div role="status" id="audioError" hidden></div>
 <div id="notice" role="status" aria-live="polite">ثبّت الانطلاق قبل المشي.</div>
 <section class="card simple">
@@ -7,6 +7,7 @@
 <div id="choosePanel" hidden><label for="search">اسم الوجهة</label><input id="search" type="search" placeholder="حي، شارع، مسجد، صيدلية…" autocomplete="off"><div id="results"></div><button id="noDest" class="quiet">بدون وجهة محددة</button></div>
 </section>
 <div id="liveBox" hidden><div><strong id="liveSteps"></strong><span id="liveState"></span></div><small id="liveHint"></small><button id="finishSteps" hidden>إيقاف العدّ</button></div>
+<button id="restartSketch" hidden>رسم تقديري من آخر نقطة GPS</button>
 <button id="manualOpen" hidden>المشي دون Location من نقطة أعرفها</button>
 <section id="manualBox" class="card" hidden>
 <h2>ضبط المشي دون GPS</h2>

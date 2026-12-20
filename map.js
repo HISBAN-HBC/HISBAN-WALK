@@ -71,10 +71,22 @@ class View{
    if(s.mode==="back"){drawTrail(s.returnPath||[],"#b87733");drawTrail([...(s.returnStart?[s.returnStart]:[]),...(s.returnTrail||[])],"#167f95")}
    else drawTrail([s.origin,...s.measurements],"#128079")
   }
+  for(const k of s?.sketches||[]){
+   for(const [pts,color] of [[k.out,"#b87733"],[k.back,"#087ead"]]){
+    if(pts.length<2)continue;
+    ctx.beginPath();
+    pts.forEach((p,i)=>{const [x,y]=this.screen(p.lat,p.lon);if(!i)ctx.moveTo(x,y);else ctx.lineTo(x,y)});
+    ctx.strokeStyle=color;ctx.lineWidth=4;ctx.setLineDash([5,3]);ctx.stroke();ctx.setLineDash([]);
+   }
+  }
   // Purple dashed trail is a comparison estimate only, never the navigation source.
   if(this.data.shadow){let q=this.data.shadow;drawTrail([q.origin,...q.measurements],"#7050a0")}
   const dot=(p,c,name)=>{if(!p)return;let [x,y]=this.screen(p.lat,p.lon);ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();ctx.fillStyle="#153d3c";ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.font="700 12px system-ui";ctx.strokeText(name,x,y-11);ctx.fillText(name,x,y-11)};
   dot(origin,"#145953","انطلاق");dot(dest,"#b87733","وجهة");if(current){let [x,y]=this.screen(current.lat,current.lon),budget=this.options.budget?.(s);if(finite(budget)){let radius=budget/metersPerPixel(current.lat,this.z);ctx.fillStyle="#157e7b20";ctx.strokeStyle="#157e7b";ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,Math.min(radius,1e5),0,Math.PI*2);ctx.fill();ctx.stroke();ctx.setLineDash([])}dot(current,s.source==="lost"?"#9e694f":"#167f95",s.source==="gps"?"موقع الهاتف":s.source==="pdr"?"تقديري":"آخر موضع")}
+  if(s?.sketches?.length){
+   const k=s.sketches.at(-1),tip=k.back.at(-1)||k.out.at(-1);
+   if(tip){const [x,y]=this.screen(tip.lat,tip.lon);ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=k.back.length?"#087ead":"#b87733";ctx.stroke();ctx.font="bold 13px system-ui";ctx.strokeStyle="#fff";ctx.strokeText("أثر تقديري",x,y+23);ctx.fillStyle="#513718";ctx.fillText("أثر تقديري",x,y+23)}
+  }
   if(current&&s?.source!=="lost"&&finite(this.data.bearing)){
    let [x,y]=this.screen(current.lat,current.lon);ctx.save();ctx.translate(x,y);ctx.rotate(this.data.bearing*rad);
    ctx.beginPath();ctx.moveTo(0,-25);ctx.lineTo(9,-10);ctx.lineTo(0,-14);ctx.lineTo(-9,-10);ctx.closePath();
