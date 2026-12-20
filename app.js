@@ -601,3 +601,4 @@ setInterval(()=>{
 if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js").then(()=>navigator.serviceWorker.ready).then(()=>$("offline").textContent="التطبيق الأساسي مخزن. جهّز الخرائط واختبر وضع الطيران.").catch(()=>$("offline").textContent="تعذر التخزين دون إنترنت.");}
 render();
 if(trip?.status==="active"){if(map){map.follow=true;map.focus(trip.pos,17)}enableSensors(false);watchGps();keepAwake();save()}
+if(map&&window.ExtraBuildings)ExtraBuildings.init(map);
