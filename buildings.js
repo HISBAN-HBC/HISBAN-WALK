@@ -41,7 +41,66 @@ function init(view){
  const state=get("extraState"),toggle=get("extraToggle"),file=get("extraFile");
  get("sourceAge").textContent="بيانات مباني OSM · "+age(DZ8.timestamp);
  const url=new URL("./local-overture.geojson",document.baseURI).href;
+ const btn=get("expandSNTR"),msg=get("expandResult");
+ const box={west:3.202,east:3.225,south:36.742,north:36.759};
+ function validate(data){
+  if(data.area!=="SNTR"||!Number.isFinite(Date.parse(data.prepared)))throw Error();
+  const candidate=parse(data);
+  for(const rings of candidate.polys){
+   let w=180,e=-180,s=90,n=-90;
+   for(const r of rings)for(let i=0;i<r.length;i+=2){
+    const x=r[i],y=r[i+1];
+    if(x<=3.15||x>=3.28||y<=36.69||y>=36.81)throw Error();
+    w=Math.min(w,x);e=Math.max(e,x);s=Math.min(s,y);n=Math.max(n,y)
+   }
+   if(w>box.east||e<box.west||s>box.north||n<box.south)throw Error()
+  }
+  candidate.date=data.prepared;return candidate
+ }
+ function summary(){return layer.polys.length+" مضلّعًا بنفسجيًا · تجهيز "+layer.date.slice(0,10)+" · تاريخ التصوير غير معروف"}
+ async function download(){
+  const base=new URL(document.baseURI),repo=base.pathname.split("/")[1];
+  const sources=[new URL("./maps/SNTR.geojson",base).href];
+  if(base.hostname.endsWith(".github.io")&&/^[\w.-]+$/.test(repo))
+   sources.unshift("https://raw.githubusercontent.com/"+base.hostname.split(".")[0]+"/"+repo+"/HEAD/maps/SNTR.geojson");
+  for(const src of sources){
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),45000);
+   try{
+    const r=await fetch(src,{cache:"no-store",signal:ctrl.signal,credentials:"omit"});
+    if(!r.ok||Number(r.headers.get("Content-Length"))>25000000)continue;
+    const buffer=await r.arrayBuffer();if(buffer.byteLength>25000000)continue;
+    const next=validate(JSON.parse(new TextDecoder().decode(buffer)));
+    if(layer?.date&&Date.parse(next.date)<Date.parse(layer.date))continue;
+    return {next,buffer}
+   }catch{}finally{clearTimeout(timer)}
+  }
+ }
+ btn.onclick=async()=>{
+  if(btn.disabled||file.disabled)return;
+  if(layer&&!layer.date&&!confirm("استبدال طبقة المباني المستوردة بطبقة منطقة SNTR؟"))return;
+  btn.disabled=file.disabled=true;
+  let base="تعذر حفظ الخريطة الأساسية",extra="تعذّر تنزيل مباني Overture. تحقّق من الاتصال وتجهيز الملف على GitHub.";
+  msg.textContent="جارٍ حفظ طرق المنطقة ومبانيها…";
+  try{
+   const keys=Details.areaKeys({atlas:view.atlas,z:17,getBounds:()=>box});
+   if(keys.length){
+    const res=await Details.saveArea(view,keys,(n,t)=>msg.textContent="الخريطة الأساسية · "+n+" من "+t);
+    base="حُفظت "+res.count+" من "+keys.length+" حزم أساسية"+(res.errors.length?" · الحفظ غير مكتمل":"")
+   }
+  }catch{}
+  msg.textContent=base+" · جارٍ تحميل مباني Overture…";
+  try{
+   const result=await download();
+   if(result){
+    extra="تعذّر حفظ المباني الإضافية على الهاتف. تحقّق من مساحة التخزين.";
+    await (await caches.open(key)).put(url,new Response(result.buffer,{headers:{"Content-Type":"application/geo+json"}}));
+    layer=result.next;enabled=true;sync();extra=summary();go({lat:36.75045,lon:3.21315})
+   }else if(layer?.date){enabled=true;sync();extra+=" بقيت النسخة المحفوظة. "+summary();go(layer.center)}
+   else go({lat:36.75045,lon:3.21315})
+  }finally{msg.textContent=base+" · "+extra;btn.disabled=file.disabled=false}
+ };
  function sync(){
+  btn.textContent=layer?.date?"تحديث الخريطة الموسعة · SNTR":"تحميل الخريطة الموسعة · SNTR";
   toggle.hidden=get("extraFocus").hidden=!layer;get("extraCredit").hidden=!enabled;
   toggle.textContent=enabled?"إخفاء المباني الإضافية":"إظهار المباني الإضافية";
   if(layer)state.textContent=layer.polys.length+" مضلّعًا محفوظًا · تاريخ التصوير غير مؤكد";
@@ -54,8 +113,8 @@ function init(view){
  file.disabled=true;
  (async()=>{try{
   const r=await (await caches.open(key)).match(url);
-  if(r){layer=parse(await r.json());enabled=true;sync()}
- }catch{state.textContent="تعذرت استعادة الطبقة المحلية."}finally{file.disabled=false}})();
+  if(r){const data=await r.json();layer=data.area==="SNTR"?validate(data):parse(data);if(layer.date)msg.textContent=summary();enabled=true;sync()}
+ }catch{state.textContent="تعذرت استعادة الطبقة المحلية."}finally{btn.disabled=file.disabled=false}})();
  file.onchange=async()=>{
   const f=file.files[0];if(!f)return;
   file.disabled=true;
@@ -64,7 +123,7 @@ function init(view){
    const text=await f.text(),next=parse(JSON.parse(text));
    if(layer&&!confirm("استبدال طبقة المباني المستوردة على هذا الهاتف؟"))return;
    await (await caches.open(key)).put(url,new Response(text,{headers:{"Content-Type":"application/geo+json"}}));
-   layer=next;enabled=true;sync();go(layer.center);
+   msg.textContent="تم استيراد طبقة محلية";layer=next;enabled=true;sync();go(layer.center);
   }catch(e){state.textContent="تعذّر الاستيراد. "+e.message}finally{file.disabled=false;file.value=""}
  }
 }
