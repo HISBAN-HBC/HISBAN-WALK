@@ -87,7 +87,19 @@ class View{
    const k=s.sketches.at(-1),tip=k.back.at(-1)||k.out.at(-1);
    if(tip){const [x,y]=this.screen(tip.lat,tip.lon);ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.lineWidth=3;ctx.strokeStyle=k.back.length?"#087ead":"#b87733";ctx.stroke();ctx.font="bold 13px system-ui";ctx.strokeStyle="#fff";ctx.strokeText("أثر تقديري",x,y+23);ctx.fillStyle="#513718";ctx.fillText("أثر تقديري",x,y+23)}
   }
-  if(current&&s?.source!=="lost"&&finite(this.data.bearing)){
+  if(this.data.directions){
+   const d=this.data.directions,[x,y]=this.screen(d.pos.lat,d.pos.lon);
+   if(finite(d.goal)){
+    ctx.save();ctx.translate(x,y);ctx.rotate(d.goal*rad);ctx.beginPath();
+    ctx.moveTo(0,-49);ctx.lineTo(7,-39);ctx.lineTo(0,-29);ctx.lineTo(-7,-39);ctx.closePath();
+    ctx.fillStyle="#753f98";ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.restore()
+   }
+   if(finite(d.move)){
+    ctx.save();ctx.translate(x,y);ctx.rotate(d.move*rad);
+    ctx.beginPath();ctx.moveTo(0,-25);ctx.lineTo(12,9);ctx.lineTo(0,4);ctx.lineTo(-12,9);ctx.closePath();
+    ctx.fillStyle="#005e70";ctx.strokeStyle="#fff";ctx.lineWidth=2.6;ctx.fill();ctx.stroke();ctx.restore()
+   }
+  }else if(current&&s?.source!=="lost"&&finite(this.data.bearing)){
    let [x,y]=this.screen(current.lat,current.lon);ctx.save();ctx.translate(x,y);ctx.rotate(this.data.bearing*rad);
    ctx.beginPath();ctx.moveTo(0,-25);ctx.lineTo(9,-10);ctx.lineTo(0,-14);ctx.lineTo(-9,-10);ctx.closePath();
    ctx.fillStyle=s.source==="pdr"?"#b87733":"#167f95";ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.fill();ctx.stroke();ctx.restore()

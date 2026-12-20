@@ -5,18 +5,28 @@
 #relativeInfo,#relativeBox strong{display:block;line-height:1.6}
 #relativePlot{margin:10px 0}
 #technical p,#technical small{overflow-wrap:anywhere}
+
+#mapTools{position:absolute;right:8px;bottom:36px;max-width:calc(100% - 68px);text-align:right}
+#traceMenu{border:0;padding:0;margin:0;display:block}
+#mapTools [hidden],#traceMenu[hidden],#mapBearing[hidden]{display:none!important}
+#traceMenu summary,#mapTools button,#pinHelp,#mapBearing{background:#143737;color:white;border:1px solid #ffffff80;box-shadow:0 2px 7px #1233;border-radius:13px;padding:9px 12px;font-weight:700;font-size:14px;line-height:1.5;min-height:42px;margin:0}
+#traceMenu summary{list-style:none;cursor:pointer;width:max-content;max-width:100%;margin-left:auto}
+#traceMenu summary::-webkit-details-marker{display:none}
+#traceMenu[open] summary{background:#f6ce90;color:#143737}
+#traceMenu button,#mapTools #pinCancel,#pinHelp{background:#fffefa;color:#143737;margin-top:5px}
+#mapTools #mapChoose{margin-top:5px}
+#pinHelp{display:block;font-size:12px}
+#mapBearing{position:absolute;top:8px;right:54px;left:58px;pointer-events:none;text-align:center;min-height:0;font-size:12px;padding:6px 3px;background:#fffefaf2;color:#753f98;white-space:pre-line}
+#mapBearing::first-line{color:#005e70}
+.map-frame #atlasCanvas{height:clamp(360px,55vh,520px)}
 </style></head>
-<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.8.8</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
+<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.8.9</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
 <main><div role="status" id="audioError" hidden></div>
 <div id="notice" role="status" aria-live="polite">ثبّت الانطلاق قبل المشي.</div>
 <section class="card simple">
 <div class="main-actions"><button id="gps" class="primary action"><span class="action-icon">◎</span><strong id="startAction">انطلاق</strong><small id="startLabel">تثبيت GPS</small></button><button id="destination" class="action"><span class="action-icon">⌖</span><strong>الوجهة</strong><small id="destLabel">اختيار المكان</small></button><button id="return" class="action return" disabled><span class="action-icon">↶</span><strong>العودة</strong><small id="backLabel">إلى الانطلاق</small></button></div>
 <div id="choosePanel" hidden><label for="search">اسم الوجهة</label><input id="search" type="search" placeholder="حي، شارع، مسجد، صيدلية…" autocomplete="off"><div id="results"></div><button id="noDest" class="quiet">بدون وجهة محددة</button></div>
 </section>
-<button id="switchTrace" class="primary" hidden>تابع بالخطوات دون GPS</button>
-<button id="pinTrace" hidden>تحديد مكاني على الخريطة ومتابعة الرسم</button>
-<small id="pinHelp" hidden>اضغط مكان وقوفك الآن بدقة على الخريطة ثم أكّده. لا تخمّن مكانك.</small>
-<button id="restartSketch" hidden>رسم تقديري من آخر نقطة GPS</button>
 <button id="manualOpen" hidden>المشي دون Location من نقطة أعرفها</button>
 <section id="manualBox" class="card" hidden>
 <h2>ضبط المشي دون GPS</h2>
@@ -31,8 +41,16 @@
 <aside id="guide" hidden aria-label="إرشاد المشي"><b id="arrow" dir="ltr" aria-hidden="true"></b><div><strong id="cue" aria-live="polite"></strong><small id="cueNote"></small></div><div class="remaining"><small id="remainLabel"></small><strong id="remain"></strong></div></aside>
 <section class="card map-card">
 <div class="map-header"><div><h2 id="mapTitle">مسار الرحلة</h2><p id="mapStatus" class="muted">جارٍ إعداد الخريطة…</p></div><span class="map-tag">OSM</span></div>
-<div class="map-frame"><canvas id="atlasCanvas" aria-label="خريطة الجزائر والمسار المسجل"></canvas><div class="map-controls"><button id="mapPlus" aria-label="تكبير">+</button><button id="mapMinus" aria-label="تصغير">−</button><button id="mapHome" aria-label="عرض آخر موقع">◎</button><button id="mapNational" aria-label="عرض الجزائر">⌂</button></div><div class="map-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a><span>Natural Earth / QGIS (overview)</span></div></div>
-<div id="mapSelection" hidden><button id="mapChoose" class="primary">اعتماد النقطة كوجهة</button></div>
+<div class="map-frame"><canvas id="atlasCanvas" aria-label="خريطة الجزائر والمسار المسجل"></canvas><div class="map-controls"><button id="mapPlus" aria-label="تكبير">+</button><button id="mapMinus" aria-label="تصغير">−</button><button id="mapHome" aria-label="عرض آخر موقع">◎</button><button id="mapNational" aria-label="عرض الجزائر">⌂</button></div><div id="mapBearing" dir="rtl" hidden></div>
+<div id="mapTools" dir="rtl">
+<details id="traceMenu" hidden><summary>◎ رسم المسار</summary><button id="switchTrace" class="primary" hidden>تابع بالخطوات دون GPS</button>
+<button id="pinTrace" hidden>تحديد مكاني على الخريطة ومتابعة الرسم</button>
+<button id="restartSketch" hidden>رسم تقديري من آخر نقطة GPS</button>
+</details>
+<button id="pinCancel" hidden>إلغاء التحديد</button><div id="mapSelection" hidden><button id="mapChoose" class="primary">اعتماد النقطة كوجهة</button></div>
+<small id="pinHelp" hidden>اضغط مكان وقوفك الآن بدقة على الخريطة ثم أكّده. لا تخمّن مكانك.</small>
+</div>
+<div class="map-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a><span>Natural Earth / QGIS (overview)</span></div></div>
 <div class="trip-summary" id="tripSummary" hidden><div><span id="distanceLabel">إلى الوجهة (مباشر)</span><b id="distance">—</b></div><div><span>الموقع</span><b id="locationState">—</b></div></div>
 <p id="routeNote" class="muted">المسار يظهر أثناء المشي. الخط المرسوم ليس طريقًا مضمونًا.</p>
 </section>
@@ -42,4 +60,4 @@
 <p id="trackingInfo" class="muted tracking-info" hidden></p>
 <button id="checkSteps">فحص الخطوات دون GPS</button><small id="checkResult"></small><button id="saveSignals" hidden>حفظ فحص الحركة دون إحداثيات</button><p id="liveRate" class="muted"></p><small>قبل قطع GPS، ثبّت الهاتف أفقيًا وأعلى الشاشة نحو المشي. اثبت ثانيتين ثم امشِ مقطعين مستقيمين نحو اتجاهين مختلفين، (35–90 م أو أكثر لكل مقطع بحسب جودة GPS)، حتى تظهر المعايرة جاهزة. التقدير محدود وغير مضمون.</small><p id="sensor" class="muted">المعايرة تلقائية أثناء المشي عند توافر قياسات جيدة.</p><p id="sensorCounters" class="muted"></p><button id="compareGps" hidden disabled>اختبار مقارنة المستشعرات مع GPS</button><p id="compareResult" class="muted comparison" hidden></p><button id="testGps" hidden disabled>اختبار محلي: تجاهل GPS مؤقتًا</button></details><p id="offline" class="muted"></p></details>
 <p class="foot">نسخة بحثية للمشي. لا تعتمد عليها وحدها في الصحراء؛ احتفظ بخريطة وبوصلة ووسيلة اتصال للطوارئ. يعمل GPS دون إنترنت عند توافر إشارة مناسبة؛ فقدانه لا يضمن معرفة الموقع.</p>
-</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js"></script><script src="desert-core.js"></script><script src="validation.js"></script><script src="guidance.js"></script><script src="voice.js"></script><script src="dz8-index.js"></script><script src="details.js"></script><script src="app.js?v=088"></script></body></html>
+</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=089"></script><script src="desert-core.js"></script><script src="validation.js"></script><script src="guidance.js"></script><script src="voice.js"></script><script src="dz8-index.js"></script><script src="details.js"></script><script src="app.js?v=089"></script></body></html>
