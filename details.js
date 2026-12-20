@@ -40,7 +40,7 @@ function decodeCell(s){
  return out;
 }
 function paint(v,b,active){
- let ctx=v.ctx,missing=false,drawn=0;
+ let ctx=v.ctx,missing=false,absent=false,drawn=0;
  if(v.z>=16){
  ctx.save();ctx.lineWidth=.8;ctx.strokeStyle='#b4a28d';ctx.fillStyle='#e0d3c2';
  for(let i=Math.floor((b.west-.003)*50);i<=Math.floor((b.east+.003)*50);i++)
@@ -48,7 +48,7 @@ function paint(v,b,active){
   const k=key(i,j),id=meta.cells[k];if(!id)continue;
   const pack=store.loaded.get(id);
   if(!pack){
-   missing=true;
+   missing=true;if(failed.has(id))absent=true;
    if(!pending.has(id)&&!failed.has(id)){
     pending.add(id);store.load(id,!active).catch(()=>failed.add(id)).finally(()=>{pending.delete(id);v.schedule()})
    }
@@ -65,7 +65,8 @@ function paint(v,b,active){
  ctx.restore()
  }
  v.detailCount=drawn;
- return poifailed?'فهرس المعالم غير متاح':missing?'تفاصيل المباني قيد التحميل أو غير محفوظة':v.z>=16?(drawn?'مبانٍ ومعالم من OpenStreetMap':'لا تظهر مبانٍ مسجّلة هنا'):'كبّر لرؤية المباني'
+ v.missingBuildings=absent;
+ return v.z<16?'كبّر لرؤية حدود المباني':absent?'حزمة المباني غير متاحة. احفظ المنطقة مع الإنترنت.':missing?'جارٍ فتح حدود المباني…':drawn?'حدود المباني من OpenStreetMap':'لا توجد حدود مبانٍ مرسومة هنا في هذه النسخة' 
 }
 const norm=WalkMap.normal;
 function search(q,ref){
@@ -81,5 +82,43 @@ function search(q,ref){
  return a.sort((a,b)=>a.score-b.score).slice(0,15)
 }
 function color(t){return /hospital|pharmacy|doctors|clinic|dentist/.test(t)?'#ad4240':/school|university|college/.test(t)?'#535c9a':/place_of_worship|mosque/.test(t)?'#106e60':/station|bus_stop|fuel/.test(t)?'#286584':t==='street'?'#655c4d':'#854b28'}
-window.Details={init,paint,visible,search,color,store,failed,meta,get ready(){return !!places}};
+function areaKeys(v){
+ const b=v.getBounds(),keys=new Set();
+ if(v.z<15)return [];
+ const pad=.003;
+ for(let i=Math.floor((b.west-pad)*50);i<=Math.floor((b.east+pad)*50);i++)
+ for(let j=Math.floor((b.south-pad)*50);j<=Math.floor((b.north+pad)*50);j++){
+  let id=meta.cells[key(i,j)];if(id)keys.add(id);
+ }
+ for(const [x,y] of WalkMap.viewCells(b)){
+  const id=WalkMap.packKey(x,y);if(v.atlas.packs[id])keys.add(id)
+ }
+ if(keys.size)keys.add("places");
+ return [...keys]
+}
+async function saveArea(v,keys,progress){
+ const errors=[];let count=0;
+ for(const id of keys){
+  const src=meta.packs[id]?store:v.pack,m=src.atlas.packs[id];
+  try{
+   const cache=await src.cache(),url=src.url(m);
+   let r=await cache.match(url);
+   if(r){
+    const bytes=await r.arrayBuffer();
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+    if(bytes.byteLength!==m.bytes||hash!==m.sha256){await cache.delete(url);src.loaded.delete(id)}
+   }
+   await src.getResponse(id,true);
+   if(!(await cache.match(url)))throw Error("لم يثبت الحفظ على الهاتف");
+   if(src.pending.has(id))await src.pending.get(id).catch(()=>{});
+   failed.delete(id);v.failed.delete(id);
+   if(id==="places")await init(v);
+   count++
+  }catch(e){errors.push(m.file+" · "+(e.message||"تعذر الحفظ"))}
+  progress(count,keys.length);v.schedule()
+ }
+ return {count,errors}
+}
+
+window.Details={areaKeys,saveArea,init,paint,visible,search,color,store,failed,meta,get ready(){return !!places}};
 })();
