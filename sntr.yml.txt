@@ -1,0 +1,36 @@
+name: SNTR buildings
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sntr.yml'
+      - 'build-sntr.py'
+permissions:
+  contents: write
+concurrency: sntr-build
+jobs:
+  prepare:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install overturemaps
+      - run: overturemaps download --bbox=3.202,36.742,3.225,36.759 -f geojson --type=building -o "$RUNNER_TEMP/raw.geojson"
+      - run: python build-sntr.py "$RUNNER_TEMP/raw.geojson"
+      - name: Publish map data only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f maps/SNTR.geojson
+          git commit -m "Refresh SNTR building footprints"
+          AUTH=$(printf "x-access-token:%s" "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$AUTH"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
