@@ -453,7 +453,9 @@ function showSketch(){
  if(map?.follow&&!pinning)map.followPosition(k.back.at(-1)||k.out.at(-1));
 }
 
-function tryIndependent(now=Date.now()){if(trip?.ride)return;if(relativeRun&&now-lastMotion>1200){freezeSketch("انقطع تدفق الحركة");save()}D.refresh(trip,now,sensors(),testMode||permissionDenied);drawSteps()}
+function tryIndependent(now=Date.now(),switching=false){if(trip?.ride)return;if(relativeRun&&now-lastMotion>1200){freezeSketch("انقطع تدفق الحركة");save()}D.refresh(trip,now,{...sensors(),allowEstimate:!manual&&!testMode&&!trip?.traceOnly&&!document.hidden,stride:previousLength},testMode||permissionDenied||(switching&&now-trip.lastFix.t>3000&&trip.steps.at(-1)?.t>trip.lastFix.t));
+ if(trip?.provisional&&!sketchAnchor?.confirmed)sketchAnchor=null;
+ drawSteps()}
 function onHead(e){
  if(!checkOnly&&!setup&&trip?.status!=="active")return;
  if([e.alpha,e.beta,e.gamma].every(Number.isFinite)&&Math.abs(e.beta)<=30&&Math.abs(e.gamma)<=30){
@@ -493,6 +495,19 @@ function onMotion(e){
    if(!sketchAnchor)detachedStep(b.meta);
   }
   drawSteps();save();render();return
+ }
+ if(!manual&&!testMode&&!trip.traceOnly&&!document.hidden&&!trip.anchorBad&&trip.lastFix.src==="gps"){
+  for(const {meta:q} of r.beats){
+   if(!Number.isFinite(q.h)){
+    (trip.traceGaps??=[]).push({t:q.t,reason:"خطوة بلا اتجاه"});
+    trip.headingGap=(trip.headingGap||0)+1;trip.course=null;
+    trip.useFallback=true;trip.legs=[];trip.calPoints=[]
+    V.interrupt(shadow,q.t);continue
+   }
+   recordedStep(q.t,q.h);
+   if(trip.headingGap&&trip.steps.at(-1)?.t===q.t){trip.steps.at(-1).afterGap=trip.headingGap;trip.headingGap=null}
+  }
+  tryIndependent(t);save();render();return
  }
  if(r.beats.some(b=>!Number.isFinite(b.meta?.h))){freezeSketch("خطوة بلا اتجاه صالح");D.interrupted(trip,t);V.interrupt(shadow,t);return}
  for(const b of r.beats)recordedStep(b.meta.t,b.meta.h);
@@ -581,6 +596,7 @@ function render(){
   else if(trip.source==="lost"&&trip.sketches?.length&&!sketchLive)notice("توقّف الرسم التقديري. ثبّت موقعك من جديد. الأثر السابق محفوظ.",true);
   else if(trip.source==="lost"&&(manual||permissionDenied))notice((manual?"توقف تقدير المشي.":"الموقع غير متاح أو الإذن مرفوض.")+" المسار محفوظ. حدّد مكانك يدويًا أو فعّل الموقع واضغط انطلاق.",true);
   else if(trip.source==="lost")notice((gpsError?gpsError+" · ":"")+(trip.reason||"الموقع الحالي غير معروف؛ المسار محفوظ."),true);
+  else if(trip.source==="pdr"&&trip.provisional)notice(trip.headingGap?"انتظار الاتجاه · آخر تقدير محفوظ":"موقع تقديري · "+trip.estimated.toFixed(1)+" م منذ آخر تثبيت · خطوة "+Math.round(100*trip.provisional.length)+" سم",true);
   else if(trip.source==="pdr"&&manual)notice("مشي تقديري من نقطة يدوية · دون GPS · أبقِ الشاشة مفتوحة.",true);
   else if(trip.source==="pdr")notice((testMode?"GPS متجاهَل عمدًا":"GPS غير متاح")+" · التتبع بالمستشعرات فقط (تقديري محدود).",true);
   else notice(trip.mode==="back"?"العودة إلى نقطة الانطلاق · المسار الذهبي": "الانطلاق محفوظ · تسجيل مسار المشي");
@@ -653,7 +669,7 @@ function watchGps(force=false){
    render();return
   }
   if(transportFix(f,p.coords.speed)){render();return}
-  if(!trip){stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();raw=null;lastMotion=lastHead=0;if(n-f.t>1000)D.interrupted(trip,n);if(map){map.follow=true;map.focus(trip.origin,17)}}
+  if(!trip){stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();raw=null;lastMotion=lastHead=0;if(map){map.follow=true;map.focus(trip.origin,17)}}
   else if(!D.accept(trip,f,n))return;
   armSketch(f);held=false;checkOnly=false;gpsError="";tickTrial(n);V.observe(shadow,f,n);if(shadow)lastTrial=V.result(shadow);save();render();keepAwake();
  };
@@ -689,7 +705,7 @@ function watchGps(force=false){
  try{watch=navigator.geolocation.watchPosition(p=>onFix(p),e=>onError(e),options);
  if(starting&&!autoLocating&&autoPoint){
   const q=autoPoint;autoPoint=null;
-  if(D.validFix(q,Date.now()))onFix({coords:{latitude:q.lat,longitude:q.lon,accuracy:q.accuracy,speed:null},timestamp:q.t})
+  if(D.validFix(q,Date.now())&&Date.now()-q.t<=1000)onFix({coords:{latitude:q.lat,longitude:q.lon,accuracy:q.accuracy,speed:null},timestamp:q.t})
  }
  if(watch===0)report("التتبع","بانتظار تأكيد التشغيل")}
  catch(e){if(!starting)throw e;onError({code:e.name==="SecurityError"?1:0});watch=null}
@@ -758,7 +774,7 @@ $("gps").onclick=beginGps;$("resume").onclick=beginGps;
 $("destination").onclick=()=>{cancelPin();selecting=!selecting;$("choosePanel").hidden=!selecting;if(selecting){$("search").focus();notice("اكتب اسم المكان أو اضغط نقطة على الخريطة.")}else{map.pin=null;render()}};
 $("search").oninput=()=>{let box=$("results");box.replaceChildren();const ref=trip&&trip.source!=="lost"?trip.pos:map?.z>=10?map.center:null;for(let p of (window.Details?.search($("search").value,ref)||WalkMap.search(HisbanAtlas.places,$("search").value))){let b=document.createElement("button");b.textContent=p.name+(p.category?" · "+p.category:"")+(ref&&p.dist!=null?" · ≈ "+fmt(p.dist*1000):"");b.onclick=()=>setDest(p);box.append(b)}};
 $("noDest").onclick=()=>setDest(null);
-$("return").onclick=()=>{cancelPin();if(!trip||setup)return;tryIndependent();D.startReturn(trip,Date.now());
+$("return").onclick=()=>{cancelPin();if(!trip||setup)return;tryIndependent(Date.now(),true);D.startReturn(trip,Date.now());
  const k=sketchLive||relativeRun;
  if(k&&!k.reverse&&trip.source==="lost"&&!(sketchLive?k.back.length:k.points.at(-1)?.back)){
   const size=sketchLive?k.out.length:k.points.length;

@@ -58,16 +58,57 @@ function accept(s,f,now){
  let p=point(f),dt=(p.t-s.lastFix.t)/1000;
  if(s.lastFix.src!=="manual"&&dt<=60&&distance(s.lastFix,p)>4*dt+s.lastFix.accuracy+p.accuracy+10)return false;
  let wasPdr=s.source==="pdr";
- let gap=s.pendingGap||s.source==="lost"||((p.t-s.lastFix.t)>MAX_AGE&&!wasPdr)||(wasPdr&&distance(s.pos,p)>3);
+ let gap=!!s.provisional||s.pendingGap||s.source==="lost"||((p.t-s.lastFix.t)>MAX_AGE&&!wasPdr)||(wasPdr&&distance(s.pos,p)>3);
  // The correction after PDR must never be drawn as an observed movement.
  if(gap){p.gap=true;s.calPoints=[];s.legs=[];s.cal=null}
- s.anchorBad=false;calibrate(s,p);updateCourse(s,p,gap||wasPdr);s.lastFix=p;s.pos=p;s.source="gps";s.estimated=0;s.budget=p.accuracy;s.reason="";s.pendingGap=false;s.pdrLast=null;s.preReturnGap=false;append(s,p,gap);return true;
+ s.provisional=null;s.headingGap=null;s.awaitMotion=false;s.useFallback=false;s.anchorBad=false;calibrate(s,p);updateCourse(s,p,gap||wasPdr);s.lastFix=p;s.pos=p;s.source="gps";s.estimated=0;s.budget=p.accuracy;s.reason="";s.pendingGap=false;s.pdrLast=null;s.preReturnGap=false;append(s,p,gap);return true;
+}
+// Absolute device headings only. Keep estimates separate from calibration samples.
+function provisional(s,now,sensors){
+ const a=s.lastFix;
+ if(!sensors.motion&&now-a.t<=4000){s.awaitMotion=true;lose(s,"بانتظار الحركة.");return}
+ if(now-a.t>1200000||now-sensors.motion>1000||!sensors.motion){
+  lose(s,now-a.t>1200000?"انتهت مدة التقدير.":"توقفت قراءات الحركة.");return
+ }
+ const len=s.cal?.length??(sensors.stride>=.35&&sensors.stride<=1.2?sensors.stride:.7);
+ const state=s.provisional??={length:len,missing:0};
+ if(s.source!=="pdr"){
+  const tail=s.mode==="back"?s.returnTrail.at(-1)||s.returnStart:s.measurements.at(-1)||s.origin;
+  if(tail&&distance(tail,a)>.1)append(s,a,true);
+  if(s.status!=="active")return;
+  s.course=null;s.source="pdr";s.pos=point(a,"pdr");s.estimated=0
+ }
+ s.reason="موضع تقديري من اتجاه الهاتف والخطوات";
+ for(const q of s.steps){
+  if(q.t<=(s.pdrLast??a.t)||q.t>now)continue;
+  if(s.estimated+state.length>1000){lose(s,"بلغ المسار التقديري كيلومترًا.");return}
+  if(q.afterGap)state.missing+=q.afterGap;
+  s.estimated+=state.length;
+  s.budget=a.accuracy+.55*s.estimated+state.missing*state.length;
+  const h=M.wrap(q.h+(s.cal?.offset||0));
+  const p=point({...M.forward(s.pos,h,state.length),accuracy:s.budget,t:q.t},"pdr",!!q.afterGap);
+  s.pos=p;s.pdrLast=q.t;s.course={bearing:h,t:q.t,src:"pdr"};
+  if(s.mode==="back"&&q.t<=s.returnAt){s.preReturnGap=true;continue}
+  if(s.preReturnGap){p.gap=true;s.preReturnGap=false}
+  append(s,p,true);
+  if(s.status!=="active")return
+ }
+ if(s.headingGap)s.course=null
 }
 function refresh(s,now,sensors,force=false){
  if(!s||s.status!=="active")return;
  if(now-s.lastFix.t<0){lose(s,"تغير وقت الهاتف؛ يلزم موقع جديد.");return}
+ if(s.awaitMotion){
+  s.awaitMotion=false;
+  if(s.source==="lost"&&now-s.lastFix.t<=4000&&!s.anchorBad&&sensors?.allowEstimate&&sensors.motion&&now-sensors.motion<=1000){s.source="gps";force=true}
+  else if(!sensors?.motion&&now-s.lastFix.t<=4000)s.awaitMotion=true
+ }
  if((s.source!=="pdr"&&!force&&now-s.lastFix.t<=MAX_AGE)||s.source==="lost")return;
  let anchor=s.lastFix,st=s.steps.filter(q=>q.t>anchor.t&&q.t<=now);
+ const extend=s.cal&&(!sensors?.ready||now-sensors.heading>1200||now-anchor.t>MAX_PDR_TIME||st.length*s.cal.length>MAX_PDR||anchor.accuracy+st.length*s.cal.length*.55>MAX_BUDGET);
+ if((!s.cal||s.useFallback||s.provisional||extend)&&sensors?.allowEstimate&&anchor.src==="gps"&&!s.anchorBad&&s.lastBad<=anchor.t){
+  provisional(s,now,sensors);return
+ }
  if(!s.cal||!finite(s.cal.length)||s.cal.length<.35||s.cal.length>1.2||!finite(s.cal.offset)||s.anchorBad||s.lastBad>anchor.t||!sensors||!sensors.ready||now-sensors.motion>1000||now-sensors.heading>1200||now-anchor.t>MAX_PDR_TIME){lose(s,now-anchor.t>MAX_PDR_TIME?"انتهت مدة التقدير.":!s.cal?"لم تكتمل معايرة المشي قبل فقد الموقع. المسار محفوظ.":s.anchorBad||s.lastBad>anchor.t?"انقطعت القياسات بعد آخر نقطة.":!sensors||now-sensors.motion>1000?"انقطعت قراءات الحركة.":now-sensors.heading>1200?"انقطع اتجاه الهاتف.":"العدّاد أو الاتجاه غير جاهز.");return}
  let travelled=st.length*s.cal.length,budget=anchor.accuracy+travelled*.55;
  if(travelled>MAX_PDR||budget>MAX_BUDGET){lose(s,"بلغ التقدير حد التجربة؛ لا يوجد موقع حالي موثوق.");return}
