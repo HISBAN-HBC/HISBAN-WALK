@@ -1,0 +1,253 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حُسبان | تجربة الظل</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:620px;padding:18px;background:#091928;color:#eff6ff;font:16px/1.65 system-ui}header,.row{display:flex;align-items:center;justify-content:space-between;gap:9px}header{color:#ffc56c;font-weight:bold}section{background:#112a40;border:1px solid #284358;border-radius:19px;padding:15px;margin:14px 0}h1,h2,p{margin:5px 0}h1{font-size:26px}h2{font-size:18px}p,small,label{color:#bed2df}button,input{display:block;padding:12px;font:bold 15px system-ui;background:#254762;color:white;border:0;border-radius:11px;margin:6px 0;width:100%}label,button{flex:1;min-width:0}input{background:#071d30;direction:ltr;text-align:center}button{cursor:pointer}button:disabled{opacity:.48;cursor:auto}.gold{background:#ffcc76;color:#0a1e2f}b{color:#66e3cb}#note{color:#ffda93;margin:10px 0}canvas{width:100%;background:#081e31;border-radius:14px}summary{cursor:pointer}em{color:#ffbd68;font-style:normal}time{direction:ltr;font:14px monospace}a{color:#66e3cb}
+</style>
+<header><time id="clock"></time><span>HISBAN / WALK · 0.9.4</span></header>
+<h1>معايرة المشي بالظل</h1>
+<p>مساران للخطوات نفسها من نقطة معلومة. لا تستعمل التجربة GPS ولا تعدّل رحلتك الأصلية.</p>
+<section><h2>١ · نقطة الانطلاق</h2><p>أدخل إحداثيات موضعك المعروف بالدرجات العشرية. استخدم السالب للغرب والجنوب.</p>
+<div class="row"><label>خط العرض<input id="lat" type="number" step="any" placeholder="±90"></label><label>خط الطول<input id="lon" type="number" step="any" placeholder="±180"></label><label>الخطوة بالمتر<input type="number" step=".01" id="stride" value="0.70"></label></div>
+<small>اضبط طول الخطوة من مسافة مقاسة. تأكد من ساعة الهاتف قبل البدء. مصدر UTC هو ساعة الجهاز.</small>
+<div id="sun"></div><button id="on" class="gold">تفعيل المستشعرات</button></section>
+<section><h2>٢ · محاذاة الهاتف مرتين</h2>
+<p>ضع عودًا رأسيًا على أرض أفقية في ضوء الشمس. أمسك الهاتف أفقيًا والشاشة للأعلى في الوضع الطولي. حاذِ حافته الطويلة مع الظل وثبّت اتجاهه ثانيتين قبل كل قراءة.</p>
+<b id="head">الاتجاه غير متاح</b>
+<button id="one" disabled>أعلى الهاتف نحو طرف الظل</button><button id="two" disabled>بعد نصف دورة، أعلى الهاتف نحو قاعدة العود</button>
+<div id="note" role="status">انتظر ضوء النهار وظلًا واضحًا. يلزم اتجاه مطلق.</div>
+<button id="go" class="gold" disabled>بدء المشي التجريبي</button>
+<p>انتظر تهيئة العداد ثم امشِ وأعلى الهاتف نحو الأمام. توقف عند نقطة نهاية معلومة. أبقِ الصفحة ظاهرة.</p></section>
+<section><h2>٣ · مقارنة المسارين</h2><div class="row"><em>● قبل المعايرة</em><b>● بعد المعايرة</b></div>
+<canvas width="520" height="350" id="map"></canvas><div id="stats"></div>
+<div class="row"><button id="end" disabled>إنهاء</button><button id="export" disabled>تصدير JSON</button></div>
+<details open><summary>قياس الخطأ عند نقطة النهاية</summary><p>أدخل الإزاحة المستقلة من البداية بالمتر. الغرب والجنوب سالبان. للعودة إلى نقطة البداية أدخل صفرًا في الخانتين.</p>
+<div class="row"><label>شرقًا<input type="number" step="any" id="east"></label><label>شمالًا<input type="number" step="any" id="north"></label></div><b id="result"></b></details>
+<div class="row"><button id="demo">مثال محاكاة</button><button id="reset">تجربة جديدة</button></div>
+<small>التصحيح دوران ثابت للمسار. لا يصحح طول الخطوة أو الانجراف المتغير. العودة المغلقة لا تختبر دقة الدوران. استخدم نقطة مختلفة معلومة. السجل مؤقت ويشمل إحداثيات البداية عند التصدير. لا تعتمد عليه وحده للملاحة.</small></section>
+<script>
+/* HISBAN NAV — WGS84 direct/inverse, manual dead reckoning.
+   All angles in degrees, all distances in metres, north/east positive.
+   Vincenty iterations; spherical fallback for rare non-convergence in inverse.
+   No position sensors, geolocation or network. */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.NavMath=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
+'use strict';
+const a=6378137,f=1/298.257223563,b=(1-f)*a,R=6371008.8,rad=Math.PI/180,deg=180/Math.PI;
+const wrap=x=>((x%360)+360)%360,lon=x=>wrap(x+180)-180,ang=(x,y)=>Math.abs(lon(x-y));
+const ok=(v,min,max,label)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)throw new Error(label+' خارج النطاق');return v;};
+function coord(p){if(!p||typeof p!=='object')throw Error('إحداثيات غير صالحة');return {lat:ok(p.lat,-89.999999,89.999999,'خط العرض'),lon:lon(ok(p.lon,-180,180,'خط الطول'))};}
+function coeff(u2){return [1+u2/16384*(4096+u2*(-768+u2*(320-175*u2))),u2/1024*(256+u2*(-128+u2*(74-47*u2)))];}
+function dSigma(B,ss,cs,c2){return B*ss*(c2+B/4*(cs*(-1+2*c2*c2)-B/6*c2*(-3+4*ss*ss)*(-3+4*c2*c2)));}
+function forward(first,heading,metres){
+ const p=coord(first),h=ok(heading,0,360,'الاتجاه')*rad,s=ok(metres,0,500000,'مسافة المرحلة بالمتر');
+ if(s===0)return {...p};
+ const U=Math.atan((1-f)*Math.tan(p.lat*rad)),su=Math.sin(U),cu=Math.cos(U),sh=Math.sin(h),ch=Math.cos(h),sa=cu*sh,ca2=1-sa*sa,sigma1=Math.atan2(su,cu*ch);
+ const [A,B]=coeff(ca2*(a*a-b*b)/(b*b));
+ let sigma=s/(b*A),prev=Infinity,i=0;
+ while(Math.abs(sigma-prev)>1e-13&&i++<100){prev=sigma;const c2=Math.cos(2*sigma1+sigma);sigma=s/(b*A)+dSigma(B,Math.sin(sigma),Math.cos(sigma),c2);}
+ if(!Number.isFinite(sigma)||i>=100)throw Error('تعذر حساب هذه المرحلة');
+ const ss=Math.sin(sigma),cs=Math.cos(sigma),c2=Math.cos(2*sigma1+sigma);
+ const tmp=su*ss-cu*cs*ch;
+ const lat2=Math.atan2(su*cs+cu*ss*ch,(1-f)*Math.hypot(sa,tmp));
+ const lambda=Math.atan2(ss*sh,cu*cs-su*ss*ch),C=f/16*ca2*(4+f*(4-3*ca2));
+ const L=lambda-(1-C)*f*sa*(sigma+C*ss*(c2+C*cs*(-1+2*c2*c2)));
+ return coord({lat:lat2*deg,lon:lon(p.lon+L*deg)});
+}
+function spherical(first,second){
+ const p=coord(first),q=coord(second),p1=p.lat*rad,p2=q.lat*rad,L=lon(q.lon-p.lon)*rad;
+ const k=Math.min(1,Math.max(0,Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(L/2)**2));
+ const central=2*Math.atan2(Math.sqrt(k),Math.sqrt(1-k));
+ const y=Math.sin(L)*Math.cos(p2),x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(L);
+ return {distance:R*central,bearing:central<1e-12||Math.abs(Math.PI-central)<1e-9?null:wrap(Math.atan2(y,x)*deg),method:'sphere-fallback'};
+}
+function inverse(first,second){
+ const p=coord(first),q=coord(second);
+ if(Math.abs(p.lat-q.lat)<1e-13&&ang(p.lon,q.lon)<1e-13)return {distance:0,bearing:null,method:'WGS84'};
+ const U1=Math.atan((1-f)*Math.tan(p.lat*rad)),U2=Math.atan((1-f)*Math.tan(q.lat*rad)),su1=Math.sin(U1),cu1=Math.cos(U1),su2=Math.sin(U2),cu2=Math.cos(U2),L=lon(q.lon-p.lon)*rad;
+ let lambda=L,prev=Infinity,ss,cs,sigma,sa,ca2,c2,sl,cl,i=0;
+ while(Math.abs(lambda-prev)>1e-12&&i++<200){
+  sl=Math.sin(lambda);cl=Math.cos(lambda);ss=Math.hypot(cu2*sl,cu1*su2-su1*cu2*cl);cs=su1*su2+cu1*cu2*cl;
+  if(ss<1e-15)return cs>0?{distance:0,bearing:null,method:'WGS84'}:spherical(p,q);
+  sigma=Math.atan2(ss,cs);sa=cu1*cu2*sl/ss;ca2=Math.max(0,1-sa*sa);c2=ca2>1e-16?cs-2*su1*su2/ca2:0;
+  const C=f/16*ca2*(4+f*(4-3*ca2));prev=lambda;
+  lambda=L+(1-C)*f*sa*(sigma+C*ss*(c2+C*cs*(-1+2*c2*c2)));
+ }
+ if(i>=200||!Number.isFinite(lambda))return spherical(p,q);
+ sl=Math.sin(lambda);cl=Math.cos(lambda);
+ const [A,B]=coeff(ca2*(a*a-b*b)/(b*b));
+ return {distance:b*A*(sigma-dSigma(B,ss,cs,c2)),bearing:wrap(Math.atan2(cu2*sl,cu1*su2-su1*cu2*cl)*deg),method:'WGS84'};
+}
+function distanceFrom(mode,x,y){
+ switch(mode){case 'distance':return ok(x,0.001,500,'المسافة بالكيلومتر')*1000;case 'speed':return ok(x,0.01,300,'السرعة كم/س')*ok(y,0.01,1440,'المدة بالدقائق')/60*1000;case 'steps':return ok(x,1,1000000,'عدد الخطوات')*ok(y,0.1,3,'طول الخطوة بالمتر');default:throw Error('طريقة إدخال غير صالحة');}
+}
+function estimateError(metres,pct,headingError){
+ // A deliberately simple planning budget (not a certified bound or probability).
+ return metres*(ok(pct,0,100,'خطأ المسافة')/100+ok(headingError,0,90,'خطأ الاتجاه')*rad);
+}
+function routeState(start,startError,events){
+ let pos=coord(start),error=ok(startError,0,1000000,'عدم يقين نقطة البداية'),moved=0,elapsed=0,track=[{...pos,type:'start',error}],history=[];
+ if(!Array.isArray(events)||events.length>2000)throw Error('سجل الرحلة غير صالح أو طويل جدًا');
+ for(const e of events){
+  if(e.type==='move'){
+   const d=ok(e.distance,0.001,500000,'مسافة المرحلة'),h=ok(e.heading,0,360,'الاتجاه');
+   pos=forward(pos,h,d);error+=estimateError(d,e.distanceError,e.headingError);moved+=d;elapsed+=e.minutes==null?0:ok(e.minutes,0,1440,'المدة');
+  }else if(e.type==='fix'){
+   pos=coord(e);error=ok(e.error,0,1000000,'عدم يقين المرجع');
+  }else throw Error('نوع سجل غير صالح');
+  let point={...pos,error,type:e.type}; track.push(point);history.push({...e,...point});
+ }
+ return {pos,error,moved,elapsed,track,history};
+}
+return {forward,inverse,coord,distanceFrom,estimateError,routeState,wrap,lon,ang};
+});
+/* HISBAN WALK research prototype. No geolocation or networking in this engine. */
+(function(root,factory){if(typeof module==="object"&&module.exports)module.exports=factory(require("./nav-math.js"));else root.Walk=factory(root.NavMath)})(globalThis,function(M){
+"use strict";
+const POLICY={maxGap:1000,maxHeadingAge:1200,maxTilt:30,maxDistance:500,maxBudget:100,strideFraction:.15,countFraction:.10,headingDegrees:15,maxStartError:30};
+const finite=x=>typeof x==="number"&&Number.isFinite(x);
+function heading(e){if(e.absolute!==true||![e.alpha,e.beta,e.gamma].every(finite)||Math.abs(e.beta)>POLICY.maxTilt||Math.abs(e.gamma)>POLICY.maxTilt)return null;return M.wrap(360-e.alpha)}
+function calibrate(a,b){if(!a||!b||![a.raw,a.truth,b.raw,b.truth].every(finite))throw Error("معايرة الاتجاه ناقصة");if(M.ang(a.truth,b.truth)<45||M.ang(a.raw,b.raw)<30)throw Error("استخدم اتجاهين حقيقيين يفصل بينهما 45° على الأقل");let x=M.lon(a.truth-a.raw),y=M.lon(b.truth-b.raw);if(M.ang(x,y)>15)throw Error("قراءتا الاتجاه غير متسقتين");return M.lon(x+M.lon(y-x)/2)}
+function stride(distance,steps){if(!finite(distance)||distance<10||distance>100||!Number.isInteger(steps)||steps<10||distance/steps<.3||distance/steps>1.3)throw Error("مسافة المعايرة 10–100 م، وطول الخطوة بين 0.30 و1.30 م");return distance/steps}
+class Detector{
+constructor(){this.reset()}reset(){this.base=null;this.last=null;this.peak=null;this.prevPeak=null;this.armed=true;this.run=[];this.period=null;this.steady=false;this.since=null;this.sum=0;this.samples=0;this.ready=false}
+push(t,v,sample=null){if(!finite(t)||!finite(v)||v<0||v>40)return {invalid:true};if(this.last!==null&&(t<=this.last||t-this.last>POLICY.maxGap)){this.reset();return {gap:true}}
+let dt=this.last===null?0:t-this.last;this.last=t;if(this.base===null)this.base=v;
+const high=v-this.base;this.base+= (1-Math.exp(-dt/500))*high;this.samples++;
+if(!this.ready){
+ if(this.since===null)this.since=t;
+ this.sum+=v;
+ // Warm up on a continuous stream with plausible gravity, even if the hand moves.
+ if(t-this.since>=1500&&this.samples>=15){
+   let mean=this.sum/this.samples;
+   if(mean>=7&&mean<=13){this.ready=true;this.base=mean}
+   else{this.since=t;this.samples=0;this.sum=0}
+ }
+ return {};
+}
+if(high>1.0&&this.armed){
+ this.peak=t;this.armed=false;this.hook=sample;
+}
+if(!this.armed&&high<.22){
+ this.armed=true;
+ const p=this.peak;this.peak=null;
+ if(p===null||t-p<32||t-p>380)return {};
+ const gap=this.prevPeak===null?Infinity:p-this.prevPeak;
+ if(gap<380)return {};
+ const item={t:p,meta:this.hook};this.prevPeak=p;
+ if(gap>1150){this.run=[item];this.period=null;this.steady=false;return {}}
+ if(this.period!==null&&Math.abs(gap-this.period)>Math.max(120,this.period*.28)){
+   this.run=[item];this.period=null;this.steady=false;return {};
+ }
+ this.period=this.period===null?gap:.7*this.period+.3*gap;
+ if(this.steady)return {beats:[item]};
+ this.run.push(item);
+ if(this.run.length>=3){this.steady=true;const beats=this.run;this.run=[];return {beats}}
+}
+return {}
+}
+}
+function budget(s){return s.startError+s.walked*(POLICY.strideFraction+POLICY.countFraction+POLICY.headingDegrees*Math.PI/180)}
+function newTrip(origin,startError,dest,length,offset){origin=M.coord(origin);if(!finite(startError)||startError<0||startError>POLICY.maxStartError)throw Error("نقطة انطلاق غير دقيقة (حد التجربة 30 م)");if(!finite(length)||length<.3||length>1.3||!finite(offset))throw Error("المعايرة مطلوبة");return {version:1,origin,pos:{...origin},startError,dest:dest?{...M.coord(dest),name:String(dest.name||"الوجهة")}:null,length,offset,walked:0,steps:0,track:[{...origin}],measurements:[],mode:"out",status:"active",returnIndex:0,returnDirect:false,reason:""}}
+function block(s,reason){if(s&&s.status==="active"){s.status="blocked";s.reason=reason}return s}
+function step(s,h,t=null){if(s.status!=="active")return false;if(!finite(h)){block(s,"فقد اتجاه الخطوة");return false}try{s.pos=M.forward(s.pos,M.wrap(h),s.length)}catch(e){block(s,"تعذر حساب الموقع");return false}s.steps++;s.walked+=s.length;s.measurements.push({step:s.steps,elapsedMs:finite(t)?t:null,heading:M.wrap(h),...s.pos});if(s.mode==="out"&&M.inverse(s.track[s.track.length-1],s.pos).distance>=5)s.track.push({...s.pos});if(s.walked>=POLICY.maxDistance||budget(s)>=POLICY.maxBudget)block(s,"بلغت حد سياسة التجربة؛ لا يوجد توجيه موثوق");return true}
+function setReturn(s){if(s.status!=="active")return false;s.mode="back";if(M.inverse(s.track[s.track.length-1],s.pos).distance>=1)s.track.push({...s.pos});s.returnIndex=Math.max(0,s.track.length-2);s.returnDirect=false;return true}
+function target(s){if(s.status!=="active")return null;let p=s.mode==="back"?(s.returnDirect?s.origin:s.track[s.returnIndex]):s.dest;if(!p)return null;let r=M.inverse(s.pos,p);return {...r,close:r.distance<=Math.max(5,budget(s)),name:s.mode==="back"?((s.returnIndex===0||s.returnDirect)?"نقطة الانطلاق":"نقطة مسجلة في طريق العودة"):p.name,point:p}}
+function confirmWaypoint(s){if(s.status!=="active"||s.mode!=="back")return false;if(s.returnIndex===0||s.returnDirect){s.status="ended";s.reason="أكدت بنفسك الوصول إلى الانطلاق";return true}s.returnIndex--;return true}
+function restore(s){if(s&&s.version===1&&s.status==="active")block(s,"انقطعت الجلسة؛ لا يمكن حساب الحركة أثناء الغياب");return s}
+function places(obj){if(!obj||obj.type!=="FeatureCollection"||!Array.isArray(obj.features)||obj.features.length>10000)throw Error("GeoJSON FeatureCollection حتى 10000 نقطة");let out=[];for(let f of obj.features){if(f?.geometry?.type!=="Point")continue;let c=f.geometry.coordinates,p=f.properties||{},name=p["name:ar"]||p.name||p["name:fr"];if(!Array.isArray(c)||c.length<2||typeof name!=="string"||!name.trim())continue;try{let q=M.coord({lon:c[0],lat:c[1]});out.push({...q,name:name.trim().slice(0,120),source:"imported"})}catch(e){}}if(!out.length)throw Error("لا توجد نقاط مسماة صالحة");return out}
+return {POLICY,heading,calibrate,stride,Detector,budget,newTrip,step,block,setReturn,target,confirmWaypoint,restore,places};
+});
+const Solar=(()=>{
+const R=Math.PI/180,wrap=x=>(x%360+360)%360,delta=x=>wrap(x+180)-180;
+function sun(t,lat,lon){
+ if(![t,lat,lon].every(Number.isFinite)||Math.abs(lat)>=90||Math.abs(lon)>180)throw Error('تحقق من إحداثيات البداية');
+ const n=t/86400000-10957.5,L=wrap(280.46+.9856474*n),g=R*wrap(357.528+.9856003*n),e=R*(23.439-.0000004*n),l=R*(L+1.915*Math.sin(g)+.02*Math.sin(2*g));
+ const ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l))/R,d=Math.asin(Math.sin(e)*Math.sin(l)),p=lat*R,H=(t%86400000/240000-180+lon+delta(L-ra))*R;
+ const altitude=Math.asin(Math.sin(d)*Math.sin(p)+Math.cos(d)*Math.cos(p)*Math.cos(H))/R;
+ const shadow=wrap(Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(p)-Math.tan(d)*Math.cos(p))/R);
+ return {altitude,shadow,azimuth:wrap(shadow+180)}
+}
+function sample(a,t,lat,lon,reverse){
+ const s=sun(t,lat,lon);
+ if(s.altitude<10||s.altitude>75)throw Error('ارتفاع الشمس خارج مجال التجربة من 10° إلى 75°');
+ if(a.length<8||t-a.at(-1).t>600||t-a[0].t<1100||a.some((v,i)=>!Number.isFinite(v.h)||v.t>t||t-v.t>2200||i&&v.t-a[i-1].t>600))throw Error('ثبّت الهاتف أفقيًا ثانيتين. تحقق من إذن الاتجاه المطلق.');
+ const h=wrap(a[0].h+a.reduce((n,v)=>n+delta(v.h-a[0].h),0)/a.length);
+ if(a.some(v=>Math.abs(delta(v.h-h))>4))throw Error('الاتجاه متذبذب. أعد المحاذاة بعيدًا عن المعدن.');
+ return {t,raw:h,truth:wrap(s.shadow+(reverse?180:0)),...s}
+}
+function point(p,h,len){return {x:p.x+len*Math.sin(h*R),y:p.y+len*Math.cos(h*R)}}
+function add(rec,t,h){
+ let prev=rec.steps.at(-1)||{raw:{x:0,y:0},adjusted:{x:0,y:0}};
+ if(!Number.isFinite(h))throw Error('خطوة بلا اتجاه');
+ let bearing=wrap(h+rec.bias);
+ rec.steps.push({t,h,bearing,raw:point(prev.raw,h,rec.stride),adjusted:point(prev.adjusted,bearing,rec.stride)})
+}
+return {sun,sample,add,delta,wrap,point}
+})();
+(()=>{
+const $=id=>document.getElementById(id),val=id=>$(id).valueAsNumber,fmt=x=>x.toFixed(1),say=s=>$('note').textContent=s,det=new Walk.Detector();
+let a=[],first,second,bias,rec,active=false,live=false,last=0;
+function vertical(){return !(screen.orientation?.angle||window.orientation||0)}
+function head(e){
+ if(!live||!e.absolute)return;
+ let h=Walk.heading(e),t=Date.now();
+ if(h===null||!vertical()||!active&&Math.max(Math.abs(e.beta),Math.abs(e.gamma))>6){a=[];return}
+ a.push({h,t});a=a.filter(z=>z.t>=t-2000)
+}
+function recent(t){let k=a.at(-1);return k&&t>=k.t&&t-k.t<600?k.h:null}
+function refresh(){
+ let t=Date.now(),h=recent(t);$('head').textContent=h===null?'الاتجاه غير متاح':('اتجاه الجهاز '+fmt(h)+'°');
+ $('clock').textContent=new Date(t).toISOString().slice(11,19)+' UTC';
+ try{let s=Solar.sun(t,val('lat'),val('lon'));$('sun').textContent='ارتفاع الشمس '+fmt(s.altitude)+'°'+(s.altitude>0?' · سمت الظل '+fmt(s.shadow)+'°':' · لا ظل شمسي الآن')}catch{$('sun').textContent='بانتظار إحداثيات صالحة'}
+ if(active&&(t-last>1500||t<last||t-rec.start>180000||Math.abs(t-rec.start-(performance.now()-rec.mono))>1500))finish('انتهت مهلة التجربة أو انقطعت الحركة أو تغيّر الوقت.')
+}
+function calibration(reverse){try{
+ const t=Date.now(),s=Solar.sample(a,t,val('lat'),val('lon'),reverse);
+ if(!reverse){first=s;bias=null;a=[];$('go').disabled=true;$('two').disabled=false;say('تمت القراءة الأولى. أدر الهاتف 180° وثبّته.');return}
+ if(!first||t-first.t>90000||t<=first.t)throw Error('أعد القراءة الأولى ثم الثانية خلال ٩٠ ثانية.');
+ const b=Walk.calibrate(first,s);if(Math.abs(b)>45)throw Error('فرق كبير. راجع اتجاه العود والساعة والإحداثيات.');
+ second=s;bias=b;$('go').disabled=false;say('التصحيح التجريبي '+fmt(b)+'° · ابدأ خلال دقيقة.')
+ }catch(e){bias=null;$('go').disabled=true;say(e.message)}}
+$('one').onclick=()=>calibration(false);$('two').onclick=()=>calibration(true);
+for(let id of ['lat','lon'])$(id).oninput=()=>{first=bias=null;$('go').disabled=$('two').disabled=true;refresh()};
+$('on').onclick=async()=>{try{
+ const perm=await Promise.all([window.DeviceOrientationEvent,window.DeviceMotionEvent].map(x=>x?.requestPermission?x.requestPermission():'granted'));
+ if(perm.some(x=>x!=='granted'))throw Error();
+ live=true;window.addEventListener('deviceorientationabsolute',head);window.addEventListener('deviceorientation',head);window.addEventListener('devicemotion',motion);
+ $('one').disabled=false;say('إن لم يظهر اتجاه مطلق، راجع الإذن وافتح عبر HTTPS أو جرّب جهازًا آخر.')
+ }catch{say('تعذّر منح إذن المستشعرات.')}}
+function lock(){for(let id of ['one','two','on','go','demo','lat','lon','stride'])$(id).disabled=true}
+$('go').onclick=()=>{
+ let t=Date.now(),stride=val('stride');
+ if(!Number.isFinite(bias)||t-second.t>60000||t<second.t||recent(t)===null)return say('يلزم اتجاه حديث ومعايرة سارية.');
+ if(!(stride>=.3&&stride<=1.3))return say('اختر خطوة بين 0.30 و1.30 متر.');
+ det.reset();active=true;last=t;lock();$('end').disabled=false;rec={mode:'field',start:t,mono:performance.now(),lat:val('lat'),lon:val('lon'),stride,first,second,bias,steps:[]};say('جاري التهيئة. ابقَ ثابتًا.');draw()
+}
+function motion(e){
+ if(!active)return;let t=Date.now(),m=e.accelerationIncludingGravity;
+ if(!m||![m.x,m.y,m.z].every(Number.isFinite)||t-last>1100||t<last||!vertical())return finish('توقف بسبب انقطاع أو تغير وضع الشاشة.');
+ last=t;let ready=det.ready,r=det.push(performance.now(),Math.hypot(m.x,m.y,m.z),{t,h:recent(t)});
+ if(r.gap||r.invalid)return finish('انقطاع في قياس الحركة.');
+ if(!ready&&det.ready)say('جاهز للمشي. يبدأ العد بعد انتظام الخطوات.');
+ for(let b of r.beats||[]){if(!Number.isFinite(b.meta.h))return finish('توقّف عند خطوة بلا اتجاه موثوق.');Solar.add(rec,b.meta.t,b.meta.h);draw();if(rec.steps.length>=300)return finish('اكتملت ٣٠٠ خطوة.')}
+}
+function finish(reason){active=live=false;rec.stopReason=reason;$('end').disabled=true;$('export').disabled=!rec.steps.length;say(reason+' استخدم تجربة جديدة لإعادة القياس.');draw()}
+$('end').onclick=()=>finish('انتهت التجربة.');
+document.addEventListener('visibilitychange',()=>{if(document.hidden){a=[];if(active)finish('غادرت الصفحة.');else{first=bias=null;$('go').disabled=$('two').disabled=true}}});
+function draw(){
+ let g=$('map').getContext('2d'),s=rec?.steps||[],end=s.at(-1),x=val('east'),y=val('north'),known=Number.isFinite(x)&&Number.isFinite(y);
+ let scale=145/Math.max(2,...s.flatMap(q=>[Math.hypot(q.raw.x,q.raw.y),Math.hypot(q.adjusted.x,q.adjusted.y)]),known?Math.hypot(x,y):0);
+ g.clearRect(0,0,520,350);g.font='18px system-ui';g.fillStyle='#adcde5';g.fillText('N ↑',25,30);g.fillText(fmt(80/scale)+' m',25,318);g.fillRect(25,326,80,2);
+ const dot=(x,y)=>{g.beginPath();g.arc(260+x*scale,175-y*scale,6,0,7);g.fill()};
+ for(let key of ['raw','adjusted']){g.strokeStyle=g.fillStyle=key==='raw'?'#ffbd68':'#66e3cb';g.lineWidth=4;g.beginPath();g.moveTo(260,175);for(let q of s)g.lineTo(260+scale*q[key].x,175-scale*q[key].y);g.stroke();if(end)dot(end[key].x,end[key].y)}
+ g.fillStyle='white';dot(0,0);if(known){g.fillStyle='#f48db6';dot(x,y)}
+ $('stats').textContent=s.length+' خطوة · '+fmt(s.length*(rec?.stride||0))+' م'+(rec?.mode==='demo'?' · محاكاة':'');
+ $('result').textContent='';if(!rec)return;rec.reference=null;
+ if(end&&known){let err=p=>Math.hypot(p.x-x,p.y-y);rec.reference={x,y,before:err(end.raw),after:err(end.adjusted)};$('result').textContent='خطأ النهاية قبل المعايرة '+fmt(rec.reference.before)+' م وبعدها '+fmt(rec.reference.after)+' م'}
+}
+$('east').oninput=$('north').oninput=draw;
+$('demo').onclick=()=>{lock();live=false;rec={mode:'demo',stride:1,bias:-12,steps:[]};for(let i=0;i<100;i++)Solar.add(rec,i*500,12);$('east').value=0;$('north').value=100;say('محاكاة مثالية لمسافة 100 م بانحراف ثابت 12°، دون أخطاء في عد الخطوات.');draw()};
+$('reset').onclick=()=>{if(!rec||confirm('إزالة نتيجة التجربة الحالية؟'))location.reload()};
+$('export').onclick=()=>{if(active||rec?.mode!=='field')return;let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(rec)],{type:'application/json'}));link.download='WALK-shadow-'+rec.start+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)};
+draw();refresh();setInterval(refresh,500)
+})();
+</script></html>

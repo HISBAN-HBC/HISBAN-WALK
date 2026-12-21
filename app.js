@@ -547,6 +547,7 @@ function render(){
  placeUI();
  if(!storageOK&&trip)notice("تعذّر حفظ السجل على الهاتف. صدّر الرحلة قبل إغلاق الصفحة.",true);
 }
+let startedAt=0,fixDetail="",attempts=0;
 function clearGps(){
  ++watchToken;
  if(watch!==null){try{navigator.geolocation.clearWatch(watch)}catch{}watch=null}
@@ -559,11 +560,13 @@ function watchGps(force=false){
  if(trip?.traceOnly||checkOnly||setup||manual||document.hidden||permissionDenied||testMode||(!starting&&trip?.status!=="active"))return;
  if(!navigator.geolocation||!window.isSecureContext){gpsError="يتطلب تحديد الموقع HTTPS وإذن الموقع.";render();return}
  if(watch!==null&&!force)return;
- clearGps();let token=watchToken;watchSince=Date.now();
+ clearGps();let token=watchToken;watchSince=Date.now();if(starting)attempts++;
  try{const onFix=p=>{
   if(token!==watchToken||(!starting&&trip?.status!=="active"))return;
   let f={lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,t:p.timestamp},n=Date.now();
-  if(!D.validFix(f,n)){gpsError=Number.isFinite(f.accuracy)&&f.accuracy>30?"دقة الموقع الحالية "+Math.ceil(f.accuracy)+" م. ننتظر ٣٠ م أو أفضل.":"بانتظار قراءة موقع حديثة وصالحة.";if(starting)startupView();return}
+  if(!D.validFix(f,n)){
+   if(starting)fixDetail=n-f.t>5000?"وصلت قراءة قديمة. ننتظر موقعًا حديثًا.":Number.isFinite(f.accuracy)&&f.accuracy>30?"آخر دقة "+Math.ceil(f.accuracy)+" م. المطلوب 30 م أو أفضل.":"وصلت قراءة غير صالحة.";
+   gpsError=Number.isFinite(f.accuracy)&&f.accuracy>30?"دقة الموقع الحالية "+Math.ceil(f.accuracy)+" م. ننتظر ٣٠ م أو أفضل.":"بانتظار قراءة موقع حديثة وصالحة.";if(starting)startupView();return}
   if(transportFix(f,p.coords.speed)){render();return}
   if(!trip){stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();raw=null;lastMotion=lastHead=0;if(n-f.t>1000)D.interrupted(trip,n);if(map){map.follow=true;map.focus(trip.origin,17)}}
   else if(!D.accept(trip,f,n))return;
@@ -572,14 +575,29 @@ function watchGps(force=false){
   if(token!==watchToken)return;
   if(err.code===1){denyLocation();return}
   else gpsError=err.code===3?"انتهت مهلة تثبيت GPS؛ المحاولة مستمرة.":"الموقع غير متاح؛ المحاولة مستمرة.";
-  if(starting)notice(gpsError,true);else render();
+  if(starting){
+    startupView();
+    if(attempts<3)setTimeout(()=>{
+      if(starting&&token===watchToken&&!document.hidden&&!permissionDenied)watchGps(true)
+    },3000)
+  }else render();
  };
- const options={enableHighAccuracy:true,maximumAge:0,timeout:15000};
+ const options={enableHighAccuracy:true,maximumAge:0,timeout:starting?55000:15000};
  watch=navigator.geolocation.watchPosition(onFix,onError,options);
- if(starting&&navigator.geolocation.getCurrentPosition)setTimeout(()=>{
-  if(token!==watchToken||!starting||document.hidden||permissionDenied)return;
-  try{navigator.geolocation.getCurrentPosition(p=>{if(starting)onFix(p)},err=>{if(starting)onError(err)},options)}catch{}
- },12000)
+ if(starting&&navigator.geolocation.getCurrentPosition){
+  const request=high=>{
+   if(token!==watchToken||!starting||document.hidden||permissionDenied)return;
+   try{
+    navigator.geolocation.getCurrentPosition(
+     p=>{if(starting&&token===watchToken)onFix(p)},
+     e=>{if(starting&&token===watchToken&&e.code===1)onError(e)},
+     {enableHighAccuracy:high,maximumAge:0,timeout:high?30000:10000})
+   }catch{}
+  };
+  request(false);
+  setTimeout(()=>request(true),12000);
+  setTimeout(()=>request(false),35000);
+ }
  }catch{gpsError="تعذر تشغيل الموقع؛ أعد المحاولة.";watch=null;if(starting){endInitial();notice(gpsError,true)}render()}
 }
 const deniedText="تعذر الإذن بالموقع. فعّل الموقع في الهاتف واسمح للموقع في المتصفح ثم اضغط انطلاق.";
@@ -593,8 +611,9 @@ function startupView(){
  $("backLabel").textContent=!trip?"ثبّت الانطلاق أولًا":trip.mode==="back"?"العودة مفعّلة":"إلى الانطلاق";
  if(trip||setup||checkOnly||pinning)return;
  if(starting){
-  const sec=Math.max(0,Math.floor((Date.now()-watchSince)/1000));
-  notice((gpsError||"جارٍ تحديد مكانك. قف في مكان مكشوف.")+" · "+sec+" ث",!!gpsError);
+  const sec=Math.max(0,Math.floor((Date.now()-startedAt)/1000));
+  const info=fixDetail||(sec>=10?"لم تصل قراءة صالحة بعد. تحقّق من إذن الموقع الدقيق للمتصفح.":"جارٍ تحديد مكانك. قف في مكان مكشوف.");
+  notice(info+" · "+sec+" ث"+(attempts>1?" · المحاولة "+attempts:"")+(sec>=30?" · أبقِ الصفحة مفتوحة. يمكنك الإلغاء وتحديد مكانك يدويًا إن كنت تعرفه.":""),!!fixDetail||sec>=10);
  }else if(gpsError||permissionDenied)notice(gpsError||deniedText,true);
  else if(dest)notice("اخترت الوجهة. اضغط انطلاق لتثبيت مكانك وتفعيل العودة.");
  else notice("اضغط انطلاق لتحديد موقعك. يمكنك اختيار الوجهة قبل ذلك أو بعده.");
@@ -616,12 +635,12 @@ function beginGps(){
   if(trip.status!=="active"){trip.status="active";D.lose(trip,"جارٍ تثبيت موقع جديد؛ المسار محفوظ.");breakSensors();save()}
   if(map){map.follow=true;map.focus(sketchLive?.back.at(-1)||sketchLive?.out.at(-1)||trip.pos,Math.max(map.z,15))}
  }else{
-  selecting=false;$("choosePanel").hidden=true;starting=true;notice("جارٍ تثبيت الانطلاق… قف في مكان مكشوف.");initialTimer=setTimeout(()=>{if(starting){endInitial();clearGps();gpsError="لم يثبت الموقع؛ اضغط انطلاق لإعادة المحاولة.";render()}},60000);
+  selecting=false;$("choosePanel").hidden=true;starting=true;startedAt=Date.now();attempts=0;fixDetail="";notice("جارٍ تثبيت الانطلاق… قف في مكان مكشوف.");initialTimer=setTimeout(()=>{if(starting){endInitial();clearGps();gpsError="لم يثبت الموقع خلال دقيقتين. "+(fixDetail||"تحقّق من إذن الموقع الدقيق للمتصفح والموقع الإلكتروني.")+" ثم اضغط انطلاق.";releaseAwake();render()}},120000);
  }
  watchGps(true);keepAwake();render();
 }
 function recover(){
- if(starting&&!document.hidden){if(watch===null&&!permissionDenied)watchGps(true);startupView();return}
+ if(starting&&!document.hidden){if(!permissionDenied&&(watch===null||Date.now()-watchSince>=15000))watchGps(true);startupView();return}
  if(setup||document.hidden||trip?.status!=="active")return;
  const now=Date.now();
  // A quick settings panel is not itself a sensor failure. Only measured
@@ -695,7 +714,7 @@ if(navigator.permissions?.query)navigator.permissions.query({name:"geolocation"}
  p.addEventListener("change",()=>{permissionDenied=p.state==="denied";if(!permissionDenied){gpsError="";recover();render()}else denyLocation()});
 }).catch(()=>{});
 setInterval(()=>{
- if(starting){startupView();return}if(autoEnd())return;liveInfo();if(setup){manualUI();return}
+ if(starting){if(!document.hidden&&Date.now()-watchSince>=60000&&attempts<3)watchGps(true);startupView();return}if(autoEnd())return;liveInfo();if(setup){manualUI();return}
  if(!trip||trip.status!=="active")return;
  let old=trip.source,n=trip.measurements.length+trip.returnTrail.length,oldStep=trip.pdrLast,wasComparing=!!shadow?.active;
  // The network icon never determines GPS status.
