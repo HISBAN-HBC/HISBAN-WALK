@@ -44,7 +44,7 @@ function route(path){
  }
  let result={segments,total,turns,estimated:path.some(p=>p.src==='pdr')};paths.set(path,result);return result;
 }
-function guide(s,dest,h){
+function guide(s,dest,h,choice){
  if(!s)return null;
  const back=s.mode==='back',target=back?s.origin:dest;
  if(!target)return null;
@@ -54,17 +54,36 @@ function guide(s,dest,h){
  const direct='المسافة المباشرة',near=Math.max(6,err);
  const labels={right:'يمينًا',left:'يسارًا',ahead:'أمامك',back:'خلفك'};
  let prefix=s.source==='pdr'?'تقديري · ':'';
+ if(!back&&choice&&r.distance>near&&s.source==='gps'){
+   const road=guide({...s,mode:'back',returnPath:choice.reverse,origin:choice.path.at(-1)},null,h,true);
+   if(road&&!road.label.startsWith('قرب')&&!road.off&&road.label!=='بعيد عن المسار'&&road.label!=='المسار غير مكتمل'){
+     road.note='طريق مقترح · '+road.note.replace('حسب مسار الذهاب المسجّل','تحقّق من المرور');
+     road.kind='حتى نهاية الطريق';road.suggested=true;
+     if(road.label==='مسار العودة')road.label='الطريق المقترح';
+     return road
+   }
+   prefix+='خارج خط الاقتراح · ';
+ }
  if(!back){
   if(r.distance<=near)return quiet('قرب الوجهة','تحقّق من موقعك',r.distance,direct);
   if(!Number.isFinite(h)||r.bearing==null||err>20)return quiet('اتجاه الوجهة','بانتظار اتجاه حركة واضح',r.distance,direct);
   let dir=side(r.bearing-h);
-  return {dir,label:'الوجهة '+labels[dir],note:prefix+'اتجاه مباشر فقط، تحقّق من الطريق',meters:r.distance,kind:direct};
+  return {dir,label:dir==='ahead'?'مباشرة نحو الوجهة':'الوجهة '+labels[dir],note:prefix+'اتجاه مباشر فقط، تحقّق من الطريق',meters:r.distance,kind:direct};
  }
  const path=route(s.returnPath||[]);
  if(!path||!path.segments.length)return quiet('المسار غير مكتمل','تعذّر حساب المنعطفات',r.distance,direct);
  if(err>20)return quiet('دقة الموقع ضعيفة','التوجيه متوقف',r.distance,direct);
  let matches=path.segments.map(seg=>{let z=project(p,seg.a,seg.b);return {seg,d:z.d,at:seg.start+seg.len*z.t}});
  let best=matches.reduce((a,b)=>a.d<=b.d?a:b);
+ if(!choice&&!path.estimated&&s.source==='gps'){
+   let offset=Infinity;
+   for(let i=1;i<s.returnPath.length;i++)offset=Math.min(offset,project(p,s.returnPath[i-1],s.returnPath[i]).d);
+   const level=[500,100,10].find(v=>offset>=v);
+   if(level){
+     const unsure=err>level/2;
+     return {dir:'none',label:unsure?'انحراف محتمل':'خارج مسار العودة',note:unsure?'دقة الموقع محدودة · تحقّق من الخريطة':'راجع المسار قبل المتابعة',meters:Math.round(offset),kind:'البعد عن المسار',off:level,unsure}
+   }
+ }
  if(best.d>Math.max(8,err*1.4))return quiet('بعيد عن المسار','راجع الخريطة قبل المتابعة',r.distance,direct);
  if(matches.some(m=>m.d<=best.d+Math.max(3,err*.65)&&Math.abs(m.at-best.at)>Math.max(18,2*err)))return quiet('المسار متداخل','تعذّر تحديد المقطع الحالي',r.distance,direct);
  const meters=path.total-best.at,kind='المتبقي على المسار';
@@ -77,10 +96,10 @@ function guide(s,dest,h){
  if(Math.abs(delta)>=135)return {dir:'back',label:'المسار خلفك',note:prefix+'تحقّق من اتجاه العودة',meters,kind};
  if(turn&&turn.at-best.at<=120&&Math.abs(delta)<48){
    const left=turn.at-best.at;
-   return {turnAt:turn.at,turnMeters:left,turnNear:left<=near,dir:turn.dir,label:turn.dir==='back'?'منعطف عكسي':'منعطف '+labels[turn.dir],note:prefix+(left<=near?'بالقرب منك':'بعد نحو '+Math.round(left)+' م'),meters,kind};
+   return {turnAt:turn.at,turnMeters:left,turnNear:left<=near,dir:turn.dir,label:turn.dir==='back'?'منعطف عكسي':(left<=near?'انحرف ':'انعطف ')+labels[turn.dir],note:prefix+(left<=near?'بالقرب منك':'بعد نحو '+Math.round(left)+' م'),meters,kind};
  }
  let dir=side(delta);
- return {dir,label:dir==='ahead'?'المسار أمامك':'المسار '+labels[dir],note:prefix+'حسب مسار الذهاب المسجّل',meters,kind};
+ return {dir,label:dir==='ahead'?'تابع مباشرة':'انحرف '+labels[dir],note:prefix+'حسب مسار الذهاب المسجّل',meters,kind};
 }
 return {guide,side,route};
 });

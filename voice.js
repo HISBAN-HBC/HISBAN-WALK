@@ -8,7 +8,8 @@ function plan(c,s){
  if(!s||s.status!=='active')return null;
  if(s.source==='lost')return {key:'lost',clips:['lost'],urgent:true};
  if(!c)return null;
- const back=s.mode==='back',approx=s.source==='pdr'||c.note.includes('تقديري');
+ if(c.off)return {key:'off'+c.off+(c.unsure?'weak':''),urgent:true,clips:['weak'],warning:true};
+ const back=s.mode==='back'||c.suggested,approx=s.source==='pdr'||c.note.includes('تقديري');
  let clips=approx?['estimate']:[],key='',turn=Number.isFinite(c.turnMeters);
  if(c.dir==='none'){
   if(c.label.startsWith('قرب'))key=back?'home':'near';
@@ -30,12 +31,37 @@ function plan(c,s){
 if(typeof module==='object'&&module.exports){module.exports={plan,number,voiceIndex};return}
 const $=id=>document.getElementById(id),btn=$('voice');
 let ctx,buffer,enabled=false,playing=[],token=0,latest=null,last='',candidate='',since=0,said=-Infinity,range=null,scope='',target=null;
-function cancel(){for(const node of playing)try{node.stop()}catch{}playing=[]}
+let serial=0,protectedUntil=0,filter=null;
+function nativeVoice(){
+ try{return window.speechSynthesis?.getVoices().find(v=>v.localService&&/^ar([-_]|$)/i.test(v.lang))}catch{return null}
+}
+function cancel(){serial++;try{window.speechSynthesis?.cancel()}catch{}for(const node of playing)try{node.stop()}catch{}playing=[]}
 function state(on){
  enabled=on;btn.setAttribute('aria-pressed',String(on));btn.textContent=on?'🔊 كتم الصوت':'🔇 تشغيل الصوت';
 }
 function reset(){cancel();last=candidate='';range=null;said=-Infinity}
 function fail(){state(false);reset();$('audioError').hidden=false;$('audioError').textContent='تعذّر تشغيل الصوت. تحقق من مستوى صوت الوسائط وافتح التطبيق متصلًا مرة لتحميل الملف الصوتي.'}
+function phrase(c,s,p){
+ if(p.key==='lost')return 'فُقِدَ المَوقِع. توقّف التوجيه.';
+ if(!c)return '';
+ if(c.off)return (c.unsure?'انحراف محتمل. ':'تنبيه. خرجت عن مسار العودة. ')+'البُعد عن المسار نحو '+c.meters+' مترًا.';
+ if(p.silent||c.dir==='none')return c.label+'. '+c.note;
+ let words=(s.source==='pdr'||c.note.includes('تقديري')?'توجيه تقديري. ':'')+(c.suggested?'المسار المقترح. ':'');
+ if(Number.isFinite(c.turnMeters)&&!c.turnNear)words+='بعد نحو '+Math.round(c.turnMeters)+' مترًا، ';
+ words+=c.label+'. ';
+ if(c.meters>=5&&!Number.isFinite(c.turnMeters))words+=c.kind+'، '+Math.round(c.meters)+' مترًا.';
+ return words
+}
+function speak(text,clips){
+ const v=nativeVoice();
+ if(!v||!text||!window.SpeechSynthesisUtterance){play(clips);return}
+ cancel();const id=serial;
+ try{
+  const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;u.rate=.88;u.volume=1;u.pitch=1;
+  u.onerror=()=>{if(id===serial&&enabled)play(clips)};
+  speechSynthesis.speak(u);
+ }catch{play(clips)}
+}
 function play(clips){
  if(!enabled||!buffer||document.hidden)return;
  if(ctx.state!=='running'){fail();return}
@@ -43,18 +69,19 @@ function play(clips){
  let at=ctx.currentTime+.03;
  try{for(let id of clips){
   let [offset,duration]=voiceIndex[id],node=ctx.createBufferSource();
-  node.buffer=buffer;node.connect(ctx.destination);node.start(at,offset,duration);playing.push(node);at+=duration+.11;
+  node.buffer=buffer;node.playbackRate.value=.94;node.connect(filter||ctx.destination);node.start(at,offset,duration);playing.push(node);at+=duration/.94+.17;
  }}catch{fail()}
 }
-function say(p,now){play(p.clips);last=p.key;said=now;range=p.meters}
+function say(p,now){speak(p.words,p.clips);last=p.key;said=now;range=p.meters}
 function update(c,s,d){
  const id=s?.origin?.t+'-'+s?.mode;
  if(scope!==id||target!==d){reset();scope=id;target=d}
- latest=plan(c,s);
+ latest=plan(c,s);if(latest)latest.words=phrase(c,s,latest);
  if(!enabled||document.hidden)return;
  if(!latest){reset();return}
  const now=performance.now(),p=latest;
- if(candidate!==p.key){candidate=p.key;since=now;if(p.silent||p.urgent||p.key!==last)cancel()}
+ if(now<protectedUntil&&p.key!=='lost'&&!p.warning)return;
+ if(candidate!==p.key){candidate=p.key;since=now;if(p.silent||p.urgent)cancel()}
  if(p.silent)return;
  if(p.key===last){
   if(Number.isFinite(range)&&now-said>20000&&range-p.meters>=Math.max(25,Math.min(500,range*.2)))say(p,now);
@@ -67,14 +94,26 @@ async function enable(repeat){
  try{
   if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
   btn.disabled=true;await ctx.resume();
+  if(!filter&&ctx.createDynamicsCompressor){
+    filter=ctx.createDynamicsCompressor();filter.threshold.value=-20;filter.ratio.value=3;filter.attack.value=.005;
+    const gain=ctx.createGain();gain.gain.value=1.25;filter.connect(gain);gain.connect(ctx.destination)
+  }
+  $('soundInfo').textContent=nativeVoice()?'الصوت العربي المحلي · '+nativeVoice().name:'التسجيل العربي المحفوظ · سرعة مخفّضة ووضوح محسّن';
   if(!buffer){const r=await fetch('./voice-ar.wav');if(!r.ok)throw Error();buffer=await ctx.decodeAudioData(await r.arrayBuffer())}
   if(token!==id)return;
   state(true);const now=performance.now();candidate=latest?.key||'';since=said=now;
-  if(latest&&(repeat||!latest.silent))say(latest,now);else play(['on']);
+  if(latest&&(repeat||!latest.silent))say(latest,now);else speak('تم تشغيل التوجيه الصوتي',['on']);
  }catch{if(token===id)fail()}finally{btn.disabled=false}
 }
 btn.onclick=()=>{if(enabled){++token;state(false);reset()}else enable(false)};
-$('repeatVoice').onclick=()=>{if(!enabled||ctx.state!=='running')enable(true);else if(latest)say(latest,performance.now());else play(['on'])};
+$('repeatVoice').onclick=()=>{if(!enabled||ctx.state!=='running')enable(true);else if(latest)say(latest,performance.now());else speak('تم تشغيل التوجيه الصوتي',['on'])};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
-root.WalkVoice={update};
+root.WalkVoice={update,alertLow(text){
+ if(!enabled||document.hidden)return;
+ protectedUntil=performance.now()+5500;
+ if(nativeVoice())speak('تنبيه. '+text.replace('%',' بالمئة'),['weak']);
+ else if(ctx?.state==='running'){
+   for(let i=0;i<3;i++){const tone=ctx.createOscillator(),gain=ctx.createGain();tone.frequency.value=710;gain.gain.value=.12;tone.connect(gain);gain.connect(ctx.destination);tone.start(ctx.currentTime+i*.35);tone.stop(ctx.currentTime+i*.35+.18)}
+ }
+}};
 })(globalThis);

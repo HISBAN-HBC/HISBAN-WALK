@@ -19,10 +19,16 @@
 #mapBearing{position:absolute;top:8px;right:54px;left:58px;pointer-events:none;text-align:center;min-height:0;font-size:12px;padding:6px 3px;background:#fffefaf2;color:#753f98;white-space:pre-line}
 #mapBearing::first-line{color:#005e70}
 .map-frame #atlasCanvas{height:clamp(360px,55vh,520px)}
-</style></head>
-<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.9.1</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
+</style><style>#guide.off{background:#8b341d}#suggest{font-size:14px;line-height:1.7;color:#473682}#guide strong#cue{font-size:clamp(19px,5.6vw,26px)}#arrow{color:#ffdc8e}#batteryNote:not([hidden])~#guide{top:64px}#batteryNote{position:sticky;top:0;z-index:18}</style></head>
+<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.9.3</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
 <main><div role="status" id="audioError" hidden></div>
 <div id="notice" role="status" aria-live="polite">ثبّت الانطلاق قبل المشي.</div>
+<button id="board" hidden></button>
+<details id="places"><summary id="placeTitle">أماكن العودة</summary>
+<p>تُحفظ النقاط على هذا الجهاز. اختر نقطة للعودة المباشرة. عند غياب GPS قد تكون النقطة قديمة أو تقديرية.</p>
+<button id="bookmark">حفظ آخر نقطة للمشي</button>
+<div id="placeList" style="display:grid;gap:6px;max-height:40vh;overflow:auto;margin:10px 0"></div>
+<button id="clearPlaces">مسح أماكن العودة</button></details>
 <section class="card simple">
 <div class="main-actions"><button id="gps" class="primary action"><span class="action-icon">◎</span><strong id="startAction">انطلاق</strong><small id="startLabel">تثبيت GPS</small></button><button id="destination" class="action"><span class="action-icon">⌖</span><strong>الوجهة</strong><small id="destLabel">اختيار المكان</small></button><button id="return" class="action return" disabled><span class="action-icon">↶</span><strong>العودة</strong><small id="backLabel">إلى الانطلاق</small></button></div>
 <div id="choosePanel" hidden><label for="search">اسم الوجهة</label><input id="search" type="search" placeholder="حي، شارع، مسجد، صيدلية…" autocomplete="off"><div id="results"></div><button id="noDest" class="quiet">بدون وجهة محددة</button></div>
@@ -38,6 +44,8 @@
 <p id="manualStatus"></p>
 <button id="manualGo" class="primary" disabled>الهاتف موجّه للمعلم، ابدأ التقدير</button>
 <button id="manualCancel">إلغاء</button></section>
+<div role="alert" hidden id="batteryNote" style="background:#902e1f;color:white;padding:12px;border-radius:15px;font-weight:bold"></div>
+<div id="suggest" class="card" hidden><strong id="suggestText"></strong><button hidden id="alternate"></button><button hidden id="routeRetry">إعادة فحص الطرق</button></div>
 <aside id="guide" hidden aria-label="إرشاد المشي"><b id="arrow" dir="ltr" aria-hidden="true"></b><div><strong id="cue" aria-live="polite"></strong><small id="cueNote"></small></div><div class="remaining"><small id="remainLabel"></small><strong id="remain"></strong></div></aside>
 <section class="card map-card">
 <div class="map-header"><div><h2 id="mapTitle">مسار الرحلة</h2><p id="mapStatus" class="muted">جارٍ إعداد الخريطة…</p></div><span class="map-tag">OSM</span></div>
@@ -50,32 +58,17 @@
 <button id="pinCancel" hidden>إلغاء التحديد</button><div id="mapSelection" hidden><button id="mapChoose" class="primary">اعتماد النقطة كوجهة</button></div>
 <small id="pinHelp" hidden>اضغط مكان وقوفك الآن بدقة على الخريطة ثم أكّده. لا تخمّن مكانك.</small>
 </div>
-<div class="map-credit"><a id="extraCredit" hidden href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps · ODbL</a><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a><span>Natural Earth / QGIS (overview)</span></div></div>
-<button id="expandSNTR" disabled style="background:#593871;color:white">تحميل الخريطة الموسعة · SNTR</button><small id="expandResult" role="status">برج الكيفان · طرق ومبانٍ للحفظ دون إنترنت</small>
+<div class="map-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a><span>Natural Earth / QGIS (overview)</span></div></div>
+
 <button id="areaSave" hidden>حفظ مباني المنطقة وطرقها</button><small id="areaResult" role="status" hidden></small>
 <div class="trip-summary" id="tripSummary" hidden><div><span id="distanceLabel">إلى الوجهة (مباشر)</span><b id="distance">—</b></div><div><span>الموقع</span><b id="locationState">—</b></div></div>
 <p id="routeNote" class="muted">المسار يظهر أثناء المشي. الخط المرسوم ليس طريقًا مضمونًا.</p>
 </section>
-<details id="settings" class="card settings"><summary>الإعدادات والخرائط المحفوظة</summary><details id="extraMaps">
-<summary>مباني إضافية · Overture</summary>
-<p id="sourceAge"></p>
-<small>التاريخ يخصّ إصدار البيانات. قد تكون صور المباني أقدم.</small>
-<button id="sntr">عرض منطقة SNTR · برج الكيفان</button>
-<p id="extraState" role="status">لم تُحمّل طبقة إضافية بعد.</p>
-<label for="extraFile">استيراد مبانٍ من ملف GeoJSON محلي</label>
-<input type="file" id="extraFile" accept=".geojson,.json,application/geo+json,application/json">
-<small>يستبدل الاستيراد الطبقة الإضافية السابقة فقط. الحد 25 ميغابايت. تظهر الحدود البنفسجية عند تكبير الخريطة إلى الحي.</small>
-<button hidden id="extraToggle">إخفاء المباني الإضافية</button>
-<button hidden id="extraFocus">عرض منطقة الملف</button>
-<details><summary>تنزيل ملف منطقة SNTR من الحاسوب</summary>
-<p>مع اتصال بالإنترنت وأداة uv، نفّذ الأمر التالي في الطرفية، ثم انقل الملف إلى الهاتف واختره أعلاه.</p>
-<code dir="ltr" style="display:block;overflow-wrap:anywhere;user-select:all">uvx overturemaps download --bbox=3.202,36.742,3.225,36.759 -f geojson --type=building -o SNTR.geojson</code>
-<a href="https://explore.overturemaps.org/" target="_blank" rel="noopener">استكشاف بيانات Overture</a>
-</details></details>
+<details id="settings" class="card settings"><summary>الإعدادات والخرائط المحفوظة</summary><small id="batterySupport">جارٍ فحص دعم البطارية…</small><small id="soundInfo">الصوت العربي المحلي عند توفره، وإلا يستخدم التسجيل المحفوظ.</small>
 <button id="repeatVoice">سماع التوجيه الحالي</button><button id="mapDownload">حفظ الطرق والمباني والمعالم دون إنترنت</button><p id="mapProgress" class="muted">تجهيز الخرائط يحتاج اتصالًا قبل الرحلة.</p><button id="resume" hidden>استئناف GPS من موقع معلوم</button><button id="stop" hidden>إيقاف التسجيل</button><button id="reset" hidden>رحلة جديدة (حذف السجل)</button><button id="export" hidden>حفظ سجل الرحلة كملف</button><details id="technical"><summary>تفاصيل الرحلة والمستشعرات</summary><div id="liveBox" hidden><div><strong id="liveSteps"></strong><span id="liveState"></span></div><small id="legCount"></small><small id="liveHint"></small><button id="finishSteps" hidden>إيقاف العدّ</button></div>
 <section hidden id="relativeBox" class="card"><strong>بعد الانقطاع · حركة نسبية فقط</strong><small id="relativeInfo"></small><canvas id="relativePlot" width="560" height="260" style="width:100%;display:block;background:#f5f4ec;border-radius:14px"></canvas><small>ذهبي للذهاب وأزرق للعودة. الرسم يبدأ من الصفر بعد الفجوة ولا يحدد مكانك.</small></section>
 <p id="readiness" class="readiness" hidden></p>
 <p id="trackingInfo" class="muted tracking-info" hidden></p>
 <button id="checkSteps">فحص الخطوات دون GPS</button><small id="checkResult"></small><button id="saveSignals" hidden>حفظ فحص الحركة دون إحداثيات</button><p id="liveRate" class="muted"></p><small>قبل قطع GPS، ثبّت الهاتف أفقيًا وأعلى الشاشة نحو المشي. اثبت ثانيتين ثم امشِ مقطعين مستقيمين نحو اتجاهين مختلفين، (35–90 م أو أكثر لكل مقطع بحسب جودة GPS)، حتى تظهر المعايرة جاهزة. التقدير محدود وغير مضمون.</small><p id="sensor" class="muted">المعايرة تلقائية أثناء المشي عند توافر قياسات جيدة.</p><p id="sensorCounters" class="muted"></p><button id="compareGps" hidden disabled>اختبار مقارنة المستشعرات مع GPS</button><p id="compareResult" class="muted comparison" hidden></p><button id="testGps" hidden disabled>اختبار محلي: تجاهل GPS مؤقتًا</button></details><p id="offline" class="muted"></p></details>
 <p class="foot">نسخة بحثية للمشي. لا تعتمد عليها وحدها في الصحراء؛ احتفظ بخريطة وبوصلة ووسيلة اتصال للطوارئ. يعمل GPS دون إنترنت عند توافر إشارة مناسبة؛ فقدانه لا يضمن معرفة الموقع.</p>
-</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=091"></script><script src="desert-core.js"></script><script src="validation.js"></script><script src="guidance.js"></script><script src="voice.js"></script><script src="dz8-index.js"></script><script src="details.js?v=091"></script><script src="buildings.js?v=091"></script><script src="app.js?v=091"></script></body></html>
+</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=093"></script><script src="desert-core.js"></script><script src="validation.js"></script><script src="guidance.js?v=093"></script><script src="voice.js?v=093"></script><script src="dz8-index.js"></script><script src="details.js?v=091"></script><script src="routes.js?v=093"></script><script src="app.js?v=093"></script></body></html>
