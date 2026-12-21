@@ -568,6 +568,7 @@ function showGeo(){
  $("geoManual").hidden=!map;
  $("geoRetry").hidden=starting&&Date.now()-startedAt<15000;
 }
+$("freePin").onclick=()=>{if(!trip&&!setup&&!checkOnly){if(starting){clearGps();endInitial()}geoState=null;gpsError="";showGeo();$("pinTrace").click()}};
 $("geoRetry").onclick=()=>{if(trip||setup||checkOnly)return;if(starting){clearGps();endInitial()}beginGps()};
 $("geoManual").onclick=()=>{
  if(!map||trip||pinning||setup||checkOnly)return;
@@ -649,6 +650,8 @@ function denyLocation(){
  render()
 }
 function startupView(){
+ $("freeMode").hidden=setup||pinning||checkOnly; $("freePin").hidden=!!trip;
+
  showGeo();
  $("startAction").textContent=starting?"إلغاء":"انطلاق";
  $("backLabel").textContent=!trip?"ثبّت الانطلاق أولًا":trip.mode==="back"?"العودة مفعّلة":"إلى الانطلاق";
@@ -659,7 +662,7 @@ function startupView(){
   notice(info+" · "+sec+" ث"+(attempts>1?" · المحاولة "+attempts:"")+(sec>=30?" · أبقِ الصفحة مفتوحة. يمكنك الإلغاء وتحديد مكانك يدويًا إن كنت تعرفه.":""),!!fixDetail||sec>=10);
  }else if(gpsError||permissionDenied)notice(gpsError||deniedText,true);
  else if(dest)notice("اخترت الوجهة. اضغط انطلاق لتثبيت مكانك وتفعيل العودة.");
- else notice("اضغط انطلاق لتحديد موقعك. يمكنك اختيار الوجهة قبل ذلك أو بعده.");
+ else notice("للمشي بالمستشعرات اختر الزر أعلاه. لتحديد موقعك بالجهاز اضغط انطلاق.");
 }
 function cancelInitial(){
  geoState=null;
@@ -796,3 +799,10 @@ if(trip?.status==="active"){if(map){map.follow=true;map.focus(trip.pos,17)}enabl
   setInterval(check,10000);check()
  }).catch(unsupported)
 })();
+$("openRelative").onclick=e=>{
+ if(trip?.status==="active"){
+  if(!confirm("إيقاف الرحلة الحالية وحفظها قبل فتح المشي المستقل؟")){e.preventDefault();return}
+  $("stop").click()
+ }
+ if(starting)cancelInitial()
+};
