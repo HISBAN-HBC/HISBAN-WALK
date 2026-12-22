@@ -78,7 +78,7 @@ function manualUI(){
  $('gps').disabled=true;$('destination').disabled=true;$('return').disabled=true;
  $('manualLast').hidden=!!base||!trip||trip.pos.src!=='gps'||trip.pos.accuracy>15;
  $('mapChoose').textContent=base?'تحديد المعلم أمامي':'تحديد موقعي هنا';
- let now=Date.now(),reason=!base?'كبّر الخريطة واضغط مكان وقوفك المعروف بدقة، ثم أكّد النقطة أسفل الخريطة.':!aim?'اضغط معلمًا تراه أمامك على الخريطة على بُعد 50 م على الأقل، ثم أكّده.':'وجّه أعلى الهاتف نحو المعلم وأبقِه أفقيًا حتى تبدأ.';
+ let now=Date.now(),reason=!base?'كبّر الخريطة، حدّد مكانك ثم أكّده.':!aim?'اختر معلمًا أمامك يبعد 50 م على الأقل.':'وجّه أعلى الهاتف نحو المعلم وأبقِه أفقيًا حتى تبدأ.';
  $('manualHelp').textContent=reason;
  const msg=sensorPermission==='denied'?'إذن المستشعرات مرفوض.':!lastMotion||now-lastMotion>1000?'بانتظار مستشعر الحركة.':!detector.ready?'انتظر ثانيتين لتهيئة العدّاد.':!frame?'لا توجد قراءة اتجاه صالحة. أبقِ الهاتف أفقيًا.':'مستشعرات الحركة والاتجاه جاهزة.';
  $('manualStatus').textContent=msg;
@@ -95,7 +95,7 @@ $('manualOpen').onclick=()=>{cancelPin();
  $('choosePanel').hidden=true;map.pin=null;map.follow=false;
  if(trip)map.focus(trip.pos,18);
  if(previousLength)$('strideCm').value=String(Math.round(previousLength*100));
- detector.reset();raw=null;lastMotion=lastHead=0;enableSensors(true);render()
+ detector.reset();raw=null;lastMotion=lastHead=0;enableSensors(true);render();$("manualBox").scrollIntoView?.({block:"start"})
 };
 $('manualCancel').onclick=()=>{leaveSetup();frame=null;if(trip?.status==='active'&&!manual&&!permissionDenied)watchGps(true);render()};
 $('manualLast').onclick=()=>{
@@ -711,7 +711,7 @@ function watchGps(force=false){
  catch(e){if(!starting)throw e;onError({code:e.name==="SecurityError"?1:0});watch=null}
  }catch{gpsError="تعذر تشغيل الموقع؛ أعد المحاولة.";watch=null;if(starting){endInitial();notice(gpsError,true)}render()}
 }
-const deniedText="تعذر الإذن بالموقع. فعّل الموقع في الهاتف واسمح للموقع في المتصفح ثم اضغط انطلاق.";
+const deniedText="فعّل الإذن بالموقع أو اختر الانطلاق يدويًا.";
 function denyLocation(){
  permissionDenied=true;autoPoint=null;clearGps();endInitial();gpsError=deniedText;if(geoState)geoState.preview=null;
  if(trip){tryIndependent();save()}
@@ -726,10 +726,10 @@ function startupView(){
  if(trip||setup||checkOnly||pinning)return;
  if(starting){
   const sec=Math.max(0,Math.floor((Date.now()-startedAt)/1000));
-  const info=fixDetail||(sec>=10?"لم يرسل المتصفح أي قراءة بعد. أبقِ الشاشة مفتوحة في مكان مكشوف.":"جارٍ تحديد مكانك. قف في مكان مكشوف.");
-  notice(info+" · "+sec+" ث"+(attempts>1?" · المحاولة "+attempts:"")+(sec>=30?" · أبقِ الصفحة مفتوحة. يمكنك الإلغاء وتحديد مكانك يدويًا إن كنت تعرفه.":""),!!fixDetail||sec>=10);
+  const info=fixDetail||(sec>=10?"بانتظار الموقع في مكان مكشوف.":"جارٍ تحديد مكانك. قف في مكان مكشوف.");
+  notice(info+" · "+sec+" ث"+(attempts>1?" · المحاولة "+attempts:"")+(sec>=30?" · يمكنك الاختيار يدويًا.":""),!!fixDetail||sec>=10);
  }else if(gpsError||permissionDenied)notice(gpsError||deniedText,true);
- else if(autoPoint){$("startLabel").textContent="تسجيل الرحلة";notice("آخر موقع تلقائي بدقة معلنة ±"+Math.ceil(autoPoint.accuracy)+" م. اضغط انطلاق لتسجيل الرحلة.")}
+ else if(autoPoint){$("startLabel").textContent="تسجيل الرحلة";notice("موقعك ±"+Math.ceil(autoPoint.accuracy)+" م · اضغط انطلاق للتسجيل.")}
  else if(dest)notice("اخترت الوجهة. اضغط انطلاق لتثبيت مكانك وتفعيل العودة.");
  else notice("اضغط انطلاق لتحديد موقعك.");
 }
@@ -904,7 +904,7 @@ setInterval(()=>{
  if(trip.status!=="active"){clearGps();releaseAwake()}
  render();
 },700);
-if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js").then(()=>navigator.serviceWorker.ready).then(()=>$("offline").textContent="التطبيق الأساسي مخزن. جهّز الخرائط واختبر وضع الطيران.").catch(()=>$("offline").textContent="تعذر التخزين دون إنترنت.");}
+if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js").then(()=>navigator.serviceWorker.ready).then(()=>$("offline").textContent="التطبيق محفوظ. اختبر وضع الطيران.").catch(()=>$("offline").textContent="تعذر التخزين دون إنترنت.");}
 render();
 if(trip?.stepEstimate?.valid){trip.stepEstimate.valid=false;(trip.traceGaps??=[]).push({t:Date.now(),reason:"إعادة فتح الصفحة"});save()}
 if(trip?.status==="active"){if(map){map.follow=true;map.focus(trip.pos,17)}enableSensors(false);watchGps();keepAwake();save()}

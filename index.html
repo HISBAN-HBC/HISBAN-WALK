@@ -27,23 +27,34 @@
 #results{max-height:43vh;overflow:auto;overscroll-behavior:contain}
 #results button{padding:11px;line-height:1.5}
 #poiStatus{display:block;color:#375751;font-size:14px}
+</style><style>
+body header{padding:9px 5%;border-bottom-width:2px}
+header .brand b{font-size:23px;line-height:1.2}
+header .brand span{font-size:10px;letter-spacing:1px}
+header #voice{font-size:13px;padding:6px 10px;min-height:40px}
+body main{padding-top:7px}
+main #notice{font-size:14px;padding:7px 10px;line-height:1.5;min-height:0;margin-bottom:7px}
+main .simple,main .map-card,main #geoPanel,main #manualBox{padding:8px;margin:0 0 8px;border-radius:17px}
+.main-actions button.action{min-height:74px;padding:5px 2px;gap:1px;border-radius:12px}
+.main-actions .action-icon{font-size:21px}
+.main-actions .action strong{font-size:17px}
+.map-header h2,#manualBox h2{margin:0;font-size:17px}
+#manualBox p,#manualBox label,#manualBox small{font-size:13px;line-height:1.45;margin:4px 0}
+#manualBox input,#manualBox button{min-height:42px;padding:6px;margin:3px 0;font-size:15px}
+#manualBox button:not(#manualLast){width:48%;display:inline-block}
+#manualBox button[hidden]{display:none!important}
+#settings small,#settings p{display:block;font-size:13px;line-height:1.55;margin:5px 0}
+main #settings button{font-size:15px;margin:4px 0;padding:8px;min-height:43px}
+#places,#geoPanel,#settings{font-size:15px}
+#settings [hidden]{display:none!important}
+#geoPanel summary,#places summary{padding:6px 4px}
 </style></head>
-<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.9.15</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
+<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.9.16</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
 <main><div role="status" id="audioError" hidden></div>
 <div id="notice" role="status" aria-live="polite">ثبّت الانطلاق قبل المشي.</div>
-<section id="geoPanel" class="card" hidden>
-<strong>فحص تحديد الموقع</strong>
-<div id="geoReport" style="white-space:pre-line;line-height:1.7"></div>
-<button id="geoRetry">إعادة طلب الموقع</button>
-<button id="geoManual">تحديد الانطلاق على الخريطة يدويًا</button>
-<small>القراءة الضعيفة لا تبدأ الرحلة. التحديد اليدوي يبدأ أثرًا تقديريًا فقط.</small>
-</section>
+
 <button id="board" hidden></button>
-<details id="places"><summary id="placeTitle">أماكن العودة</summary>
-<p>تُحفظ النقاط على هذا الجهاز. اختر نقطة للعودة المباشرة. عند غياب GPS قد تكون النقطة قديمة أو تقديرية.</p>
-<button id="bookmark">حفظ آخر نقطة للمشي</button>
-<div id="placeList" style="display:grid;gap:6px;max-height:40vh;overflow:auto;margin:10px 0"></div>
-<button id="clearPlaces">مسح أماكن العودة</button></details>
+
 <section class="card simple">
 <div class="main-actions"><button id="gps" class="primary action"><span class="action-icon">◎</span><strong id="startAction">انطلاق</strong><small id="startLabel">تثبيت GPS</small></button><button id="destination" class="action"><span class="action-icon">⌖</span><strong>الوجهة</strong><small id="destLabel">اختيار المكان</small></button><button id="return" class="action return" disabled><span class="action-icon">↶</span><strong>العودة</strong><small id="backLabel">إلى الانطلاق</small></button></div>
 <div id="choosePanel" hidden><select id="placeRole" aria-label="استخدام المكان"><option value="dest">اختيار الوجهة</option><option value="origin">اختيار الانطلاق يدويًا</option></select>
@@ -54,16 +65,16 @@
 <button id="areaCenter" class="quiet"></button></div>
 <small id="poiStatus" role="status"></small><div id="results"></div><button id="noDest" class="quiet">بدون وجهة محددة</button></div>
 </section>
-<button id="manualOpen" hidden>المشي دون Location من نقطة أعرفها</button>
+
 <section id="manualBox" class="card" hidden>
-<h2>ضبط المشي دون GPS</h2>
+<h2>المشي دون GPS</h2>
 <p id="manualHelp"></p>
 <button id="manualLast">ما زلت عند آخر نقطة GPS</button>
-<label for="strideCm">طول خطوتي المقاس بالسنتيمتر</label>
+<label for="strideCm">طول الخطوة (سم)</label>
 <input type="number" id="strideCm" min="35" max="120" inputmode="decimal" placeholder="مسافة 10 خطوات بالسنتيمتر ÷ 10">
-<small>اختر نقطة تعرفها ضمن نحو 10 م. تجربة مشي حتى نحو 45 م أو 90 ثانية، وقد تنتهي قبل ذلك. بعد البدء وجّه أعلى الشاشة مع مشيك.</small>
+<small>دقة البداية نحو 10 م · الحد 45 م أو 90 ث.</small>
 <p id="manualStatus"></p>
-<button id="manualGo" class="primary" disabled>الهاتف موجّه للمعلم، ابدأ التقدير</button>
+<button id="manualGo" class="primary" disabled>ابدأ التقدير</button>
 <button id="manualCancel">إلغاء</button></section>
 <div role="alert" hidden id="batteryNote" style="background:#902e1f;color:white;padding:12px;border-radius:15px;font-weight:bold"></div>
 <div id="suggest" class="card" hidden><strong id="suggestText"></strong><button hidden id="alternate"></button><button hidden id="routeRetry">إعادة فحص الطرق</button></div>
@@ -85,11 +96,23 @@
 <div class="trip-summary" id="tripSummary" hidden><div><span id="distanceLabel">إلى الوجهة (مباشر)</span><b id="distance">—</b></div><div><span>الموقع</span><b id="locationState">—</b></div></div>
 <p id="routeNote" class="muted">المسار يظهر أثناء المشي. الخط المرسوم ليس طريقًا مضمونًا.</p>
 </section>
-<details id="settings" class="card settings"><summary>الإعدادات والخرائط المحفوظة</summary><label style="display:flex;align-items:center;gap:10px;padding:12px 0"><input id="autoGps" type="checkbox" checked style="width:22px;height:22px;accent-color:#153c39">تحديد موقعي تلقائيًا عند فتح التطبيق</label><a id="openRelative" href="./local.html" style="color:#153c39;line-height:2.6;font-weight:bold">المشي دون GPS أو إنترنت</a><small id="batterySupport">جارٍ فحص دعم البطارية…</small><small id="soundInfo">الصوت العربي المحلي عند توفره، وإلا يستخدم التسجيل المحفوظ.</small>
-<button id="repeatVoice">سماع التوجيه الحالي</button><button id="mapDownload">حفظ خرائط الجزائر كاملة · 117 ميغابايت</button><p id="mapProgress" class="muted">تجهيز الخرائط يحتاج اتصالًا قبل الرحلة.</p><button id="resume" hidden>استئناف GPS من موقع معلوم</button><button id="stop" hidden>إيقاف التسجيل</button><button id="reset" hidden>رحلة جديدة (حذف السجل)</button><button id="export" hidden>حفظ سجل الرحلة كملف</button><details id="technical"><summary>تفاصيل الرحلة والمستشعرات</summary><div id="liveBox" hidden><div><strong id="liveSteps"></strong><span id="liveState"></span></div><small id="legCount"></small><small id="liveHint"></small><button id="finishSteps" hidden>إيقاف العدّ</button></div>
+<details id="geoPanel" class="card" hidden>
+<summary>خيارات الموقع</summary>
+<div id="geoReport" style="white-space:pre-line;line-height:1.7"></div>
+<button id="geoRetry">إعادة طلب الموقع</button>
+<button id="geoManual">اختر الانطلاق على الخريطة</button>
+<small>القراءة الضعيفة لا تبدأ الرحلة. التحديد اليدوي يبدأ أثرًا تقديريًا فقط.</small>
+</details>
+<details id="places"><summary id="placeTitle">أماكن العودة</summary>
+<p>تُحفظ النقاط على هذا الجهاز. اختر نقطة للعودة المباشرة. عند غياب GPS قد تكون النقطة قديمة أو تقديرية.</p>
+<button id="bookmark">حفظ آخر نقطة للمشي</button>
+<div id="placeList" style="display:grid;gap:6px;max-height:40vh;overflow:auto;margin:10px 0"></div>
+<button id="clearPlaces">مسح أماكن العودة</button></details>
+<details id="settings" class="card settings"><summary>الإعدادات والخرائط</summary><label style="display:flex;align-items:center;gap:10px;padding:12px 0"><input id="autoGps" type="checkbox" checked style="width:22px;height:22px;accent-color:#153c39">تحديد الموقع تلقائيًا</label><button id="manualOpen" hidden>ضبط المشي من نقطة معروفة</button><a id="openRelative" href="./local.html" style="color:#153c39;line-height:2.6;font-weight:bold">المشي دون GPS أو إنترنت</a><small id="batterySupport">جارٍ فحص دعم البطارية…</small><small id="soundInfo">الصوت العربي المحلي عند توفره، وإلا يستخدم التسجيل المحفوظ.</small>
+<button id="repeatVoice">كرّر التوجيه</button><button id="mapDownload">حفظ خرائط الجزائر كاملة · 117 ميغابايت</button><p id="mapProgress" class="muted">تجهيز الخرائط يحتاج اتصالًا قبل الرحلة.</p><button id="resume" hidden>استئناف GPS من موقع معلوم</button><button id="stop" hidden>إيقاف التسجيل</button><button id="reset" hidden>رحلة جديدة (حذف السجل)</button><button id="export" hidden>حفظ سجل الرحلة كملف</button><details id="technical"><summary>تفاصيل الرحلة والمستشعرات</summary><div id="liveBox" hidden><div><strong id="liveSteps"></strong><span id="liveState"></span></div><small id="legCount"></small><small id="liveHint"></small><button id="finishSteps" hidden>إيقاف العدّ</button></div>
 <section hidden id="relativeBox" class="card"><strong>بعد الانقطاع · حركة نسبية فقط</strong><small id="relativeInfo"></small><canvas id="relativePlot" width="560" height="260" style="width:100%;display:block;background:#f5f4ec;border-radius:14px"></canvas><small>ذهبي للذهاب وأزرق للعودة. الرسم يبدأ من الصفر بعد الفجوة ولا يحدد مكانك.</small></section>
 <p id="readiness" class="readiness" hidden></p>
 <p id="trackingInfo" class="muted tracking-info" hidden></p>
-<p><a href="HISBAN-WALK-Shadow.html" target="_blank" rel="noopener">معايرة المشي بالظل · تجربة مستقلة</a> — أوقف الرحلة أولًا.</p><button id="checkSteps">فحص الخطوات دون GPS</button><small id="checkResult"></small><button id="saveSignals" hidden>حفظ فحص الحركة دون إحداثيات</button><p id="liveRate" class="muted"></p><small>قبل قطع GPS، ثبّت الهاتف أفقيًا وأعلى الشاشة نحو المشي. اثبت ثانيتين ثم امشِ مقطعين مستقيمين نحو اتجاهين مختلفين، (35–90 م أو أكثر لكل مقطع بحسب جودة GPS)، حتى تظهر المعايرة جاهزة. التقدير محدود وغير مضمون.</small><p id="sensor" class="muted">المعايرة تلقائية أثناء المشي عند توافر قياسات جيدة.</p><p id="sensorCounters" class="muted"></p><button id="compareGps" hidden disabled>اختبار مقارنة المستشعرات مع GPS</button><p id="compareResult" class="muted comparison" hidden></p><button id="testGps" hidden disabled>اختبار محلي: تجاهل GPS مؤقتًا</button></details><p id="offline" class="muted"></p></details>
-<p class="foot">نسخة بحثية للمشي. لا تعتمد عليها وحدها في الصحراء؛ احتفظ بخريطة وبوصلة ووسيلة اتصال للطوارئ. يعمل GPS دون إنترنت عند توافر إشارة مناسبة؛ فقدانه لا يضمن معرفة الموقع.</p>
-</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=0915"></script><script src="desert-core.js?v=0915"></script><script src="validation.js"></script><script src="guidance.js?v=0915"></script><script src="voice.js?v=0915"></script><script src="dz8-index.js"></script><script src="details.js?v=0915"></script><script src="routes.js?v=0915"></script><script src="retrace.js?v=0915"></script><script src="app.js?v=0915"></script></body></html>
+<p><a href="HISBAN-WALK-Shadow.html" target="_blank" rel="noopener">معايرة المشي بالظل · تجربة مستقلة</a> — أوقف الرحلة أولًا.</p><button id="checkSteps">فحص الخطوات دون GPS</button><small id="checkResult"></small><button id="saveSignals" hidden>حفظ فحص الحركة دون إحداثيات</button><p id="liveRate" class="muted"></p><details><summary>طريقة المعايرة</summary><small>أمسك الهاتف أفقيًا باتجاه المشي. اثبت ثانيتين ثم امشِ مستقيمًا في اتجاهين مختلفين، 35–90 م أو أكثر لكل اتجاه حسب دقة GPS.</small></details><p id="sensor" class="muted">المعايرة تلقائية أثناء المشي عند توافر قياسات جيدة.</p><p id="sensorCounters" class="muted"></p><button id="compareGps" hidden disabled>اختبار مقارنة المستشعرات مع GPS</button><p id="compareResult" class="muted comparison" hidden></p><button id="testGps" hidden disabled>اختبار محلي: تجاهل GPS مؤقتًا</button></details><p id="offline" class="muted"></p></details>
+<p class="foot">الموقع التقديري قد ينحرف. لا تعتمد عليه وحده في الصحراء.</p>
+</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=0916"></script><script src="desert-core.js?v=0916"></script><script src="validation.js"></script><script src="guidance.js?v=0916"></script><script src="voice.js?v=0916"></script><script src="dz8-index.js"></script><script src="details.js?v=0916"></script><script src="routes.js?v=0916"></script><script src="retrace.js?v=0916"></script><script src="app.js?v=0916"></script></body></html>
