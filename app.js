@@ -560,7 +560,7 @@ function render(){
  window.WalkVoice?.update(cue,trip?.source==="lost"&&(sketchLive||relativeRun)?null:trip,dest);
  if(cue){$("arrow").textContent=({right:Number.isFinite(cue.turnMeters)?"↱":"→",left:Number.isFinite(cue.turnMeters)?"↰":"←",ahead:"↑",back:"↶",none:"·"})[cue.dir];$("cue").textContent=cue.label;$("cueNote").textContent=cue.note;$("remainLabel").textContent=cue.kind;$("remain").textContent=fmt(cue.meters);$("guide").classList.toggle("waiting",cue.dir==="none")}
  $("gps").disabled=false;$("startLabel").textContent=starting?"إيقاف الطلب":trip?(trip.status==="active"&&trip.source!=="lost"?"موقع الانطلاق محفوظ":"استئناف GPS"):"تثبيت GPS";
- $("destLabel").textContent=dest?.name||"اختيار المكان";$("return").disabled=!trip;$("return").setAttribute("aria-pressed",String(trip?.mode==="back"));$("mapTitle").textContent=trip?.mode==="back"?"مسار العودة المسجّل":"مسار الرحلة";
+ $("destLabel").textContent=dest?.name||(trip?"اختيار المكان":"انطلاق أو وجهة");$("return").disabled=!trip;$("return").setAttribute("aria-pressed",String(trip?.mode==="back"));$("mapTitle").textContent=trip?.mode==="back"?"مسار العودة المسجّل":"مسار الرحلة";
  const r=D.readiness(trip,Date.now(),sensors());
  $("testGps").hidden=!trip||trip.status!=="active";$("testGps").disabled=!testMode&&(!r.ok||!!shadow?.active);$("testGps").textContent=testMode?"إنهاء الاستقلال واستعادة GPS":"اختبار مستقل الآن — تجاهل GPS";
  $("compareGps").hidden=!trip||trip.status!=="active";$("compareGps").disabled=!shadow?.active&&(!r.ok||testMode);$("compareGps").textContent=shadow?.active?"إنهاء المقارنة وحفظ النتيجة":"اختبار مقارنة المستشعرات مع GPS";
@@ -669,7 +669,7 @@ function watchGps(force=false){
    render();return
   }
   if(transportFix(f,p.coords.speed)){render();return}
-  if(!trip){stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();raw=null;lastMotion=lastHead=0;if(map){map.follow=true;map.focus(trip.origin,17)}}
+  if(!trip){$("placeRole").value="dest";$("placeRole").hidden=true;$("placeRole").onchange();stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();raw=null;lastMotion=lastHead=0;if(map){map.follow=true;map.focus(trip.origin,17)}}
   else if(!D.accept(trip,f,n))return;
   armSketch(f);held=false;checkOnly=false;gpsError="";tickTrial(n);V.observe(shadow,f,n);if(shadow)lastTrial=V.result(shadow);save();render();keepAwake();
  };
@@ -771,8 +771,66 @@ function recover(){
  keepAwake();save();render();
 }
 $("gps").onclick=beginGps;$("resume").onclick=beginGps;
-$("destination").onclick=()=>{cancelPin();selecting=!selecting;$("choosePanel").hidden=!selecting;if(selecting){$("search").focus();notice("اكتب اسم المكان أو اضغط نقطة على الخريطة.")}else{map.pin=null;render()}};
-$("search").oninput=()=>{let box=$("results");box.replaceChildren();const ref=trip&&trip.source!=="lost"?trip.pos:map?.z>=10?map.center:null;for(let p of (window.Details?.search($("search").value,ref)||WalkMap.search(HisbanAtlas.places,$("search").value))){let b=document.createElement("button");b.textContent=p.name+(p.category?" · "+p.category:"")+(ref&&p.dist!=null?" · ≈ "+fmt(p.dist*1000):"");b.onclick=()=>setDest(p);box.append(b)}};
+let area=null;
+function choosePlace(p){
+ if($("placeRole").value!=="origin"){
+  setDest(p);if(!trip&&map)map.focus(p,17);return
+ }
+ if(trip||!map||setup||checkOnly)return;
+ if(!confirm("هل أنت الآن عند "+p.name+"؟ سيبدأ رسم تقديري من النقطة المسجلة للمعلم دون GPS. تأكد من موضعك."))return;
+ if(starting){clearGps();endInitial()}
+ autoPoint=null;geoState=null;gpsError="";
+ const f={...M.coord(p),name:p.name,t:Date.now(),accuracy:null,src:"manual"};
+ trip=D.newTrip(f,dest);trip.origin=trip.pos=trip.lastFix=f;trip.calPoints=[];trip.budget=null;
+ detector.reset();raw=null;lastHead=lastMotion=0;stepStart=observed;
+ map.pin=null;traceFrom(f);$("atlasCanvas").scrollIntoView?.({block:"center"})
+}
+function placeRows(rows,ref){
+ const box=$("results");box.replaceChildren();box.scrollTop=0;
+ let n=0;
+ function batch(){
+  const end=Math.min(n+25,rows.length);
+  for(;n<end;n++){
+   const p=rows[n],isZone=!area&&window.Details?.ready&&Details.isArea(p.kind);
+   const b=document.createElement("button");
+   b.textContent=p.name+(p.category?" · "+p.category:"")+(ref&&p.dist!=null?" · ≈ "+fmt(p.dist*1000):"")+(isZone?" · عرض المعالم":"");
+   b.onclick=()=>isZone?openArea(p):choosePlace(p);box.append(b)
+  }
+  if(n<rows.length){let more=document.createElement("button");more.textContent="عرض المزيد";more.onclick=()=>{more.remove();batch()};box.append(more)}
+ }
+ batch()
+}
+function listArea(){
+ if(!area)return;
+ const r=Number($("poiRadius").value)||3,rows=Details.nearby(area,r,$("poiKind").value,$("poiText").value);
+ $("poiStatus").textContent=(rows.length?rows.length+" نتيجة":"لا نتائج، وسّع نطاق البحث")+" · المسافات من مركز "+area.name+" وقد تشمل أحياء مجاورة";
+ $("areaCenter").textContent=($("placeRole").value==="origin"?"الانطلاق من مركز ":"اختيار مركز ")+area.name;
+ placeRows(rows,true)
+}
+function openArea(p){
+ area=p;$("search").value=p.name;$("poiArea").hidden=false;$("poiKind").value="";$("poiText").value="";
+ listArea()
+}
+$("poiKind").onchange=$("poiRadius").onchange=$("poiText").oninput=listArea;
+$("areaCenter").onclick=()=>{if(area)choosePlace(area)};
+$("placeRole").onchange=()=>{$("noDest").hidden=$("placeRole").value==="origin";$("mapChoose").textContent=$("noDest").hidden?"اعتماد نقطة الانطلاق":"اعتماد النقطة كوجهة";listArea()};
+$("destination").onclick=()=>{
+ cancelPin();selecting=!selecting;$("choosePanel").hidden=!selecting;
+ if(selecting){
+  $("placeRole").value="dest";$("placeRole").hidden=!!trip;$("placeRole").onchange();
+  $("search").focus();notice("ابحث عن منطقة أو معلم، أو اختر نقطة على الخريطة.")
+ }else{if(map)map.pin=null;render()}
+};
+$("search").oninput=()=>{
+ area=null;$("poiArea").hidden=true;
+ const q=$("search").value.trim(),ref=trip&&trip.source!=="lost"?trip.pos:autoPoint||(map?.z>=10?map.center:null);
+ const rows=window.Details?.search(q,ref)||WalkMap.search(HisbanAtlas.places,q);
+ const found=window.Details?.ready&&rows.filter(p=>Details.isArea(p.kind)&&WalkMap.normal(p.name)===WalkMap.normal(q));
+ if(found?.length===1){openArea(found[0]);return}
+ if(window.Details?.ready&&rows.length&&Details.isArea(rows[0].kind)&&rows[0].aliasMatch&&rows.filter(p=>p.aliasMatch).length===1){openArea(rows[0]);return}
+ $("poiStatus").textContent=!q?"":window.Details?.unavailable?"فهرس المعالم غير متاح. افتح التطبيق مرة مع الإنترنت.":!window.Details?.ready?"جارٍ تحميل المعالم…":rows.length?"":"لم نجد هذا الاسم. جرّب كتابة جزء منه.";
+ placeRows(rows,ref)
+};
 $("noDest").onclick=()=>setDest(null);
 $("return").onclick=()=>{cancelPin();if(!trip||setup)return;tryIndependent(Date.now(),true);D.startReturn(trip,Date.now());
  const k=sketchLive||relativeRun;
@@ -824,7 +882,7 @@ $("areaSave").onclick=async()=>{
  }catch(e){r.textContent="تعذّر التحقق من الحفظ. "+e.message}
  finally{areaBusy=false;areaUI();map.schedule()}
 };
-if(window.HisbanAtlas){map=new WalkMap.View($("atlasCanvas"),HisbanAtlas,{canSelect:()=>selecting,selection:(p,blocked)=>{$("mapSelection").hidden=!p||blocked;$("pinHelp").hidden=!pinning||!!p},status:t=>{$("mapStatus").textContent=t;areaUI()},progress:(t,b)=>{$("mapProgress").textContent=t;$("mapDownload").disabled=b||trip?.status==="active"},budget:s=>s?.source==="gps"?s.pos.accuracy:s?.source==="pdr"?s.budget:null});$("mapPlus").onclick=()=>map.zoomBy(1);$("mapMinus").onclick=()=>map.zoomBy(-1);$("mapHome").onclick=()=>{map.follow=true;trip?map.focus(sketchLive?.back.at(-1)||sketchLive?.out.at(-1)||trip.pos,Math.max(map.z,15)):autoPoint?map.focus(autoPoint,18):map.national()};$("mapNational").onclick=()=>{map.follow=false;map.national()};$("mapChoose").onclick=()=>{if(pinning)return acceptPin();if(setup)return chooseManual();if(map.pin)setDest({...M.coord(map.pin),name:"نقطة على الخريطة"})};$("mapDownload").onclick=()=>map.saveAll();if(window.Details){map.combined=new WalkMap.PackStore({packs:{...HisbanAtlas.packs,...Details.meta.packs}});Details.init(map)}
+if(window.HisbanAtlas){map=new WalkMap.View($("atlasCanvas"),HisbanAtlas,{canSelect:()=>selecting,selection:(p,blocked)=>{$("mapSelection").hidden=!p||blocked;$("pinHelp").hidden=!pinning||!!p},status:t=>{$("mapStatus").textContent=t;areaUI()},progress:(t,b)=>{$("mapProgress").textContent=t;$("mapDownload").disabled=b||trip?.status==="active"},budget:s=>s?.source==="gps"?s.pos.accuracy:s?.source==="pdr"?s.budget:null});$("mapPlus").onclick=()=>map.zoomBy(1);$("mapMinus").onclick=()=>map.zoomBy(-1);$("mapHome").onclick=()=>{map.follow=true;trip?map.focus(sketchLive?.back.at(-1)||sketchLive?.out.at(-1)||trip.pos,Math.max(map.z,15)):autoPoint?map.focus(autoPoint,18):map.national()};$("mapNational").onclick=()=>{map.follow=false;map.national()};$("mapChoose").onclick=()=>{if(pinning)return acceptPin();if(setup)return chooseManual();if(map.pin)choosePlace({...M.coord(map.pin),name:"نقطة على الخريطة"})};$("mapDownload").onclick=()=>map.saveAll();if(window.Details){map.combined=new WalkMap.PackStore({packs:{...HisbanAtlas.packs,...Details.meta.packs}});Details.init(map)}
 const packs=map.combined||map.pack;packs.count().then(n=>$("mapProgress").textContent=n+" / "+Object.keys(packs.atlas?.packs||HisbanAtlas.packs).length+" حزمة محفوظة. اختبر الخريطة دون إنترنت قبل الرحلة.").catch(()=>$("mapProgress").textContent="التخزين المحلي غير متاح.");}
 else $("mapStatus").textContent="ملفات الخريطة غير موجودة؛ احتفظ بملفات الإصدار السابق.";
 document.addEventListener("visibilitychange",()=>{if(document.hidden){if(relativeRun)freezeSketch("غابت الصفحة");if(sketchAnchor)sketchAnchor.hiddenAt=Date.now();if(checkOnly)stopCheck("غادرت الصفحة");save();releaseAwake()}else recover()});
