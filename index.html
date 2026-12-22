@@ -19,8 +19,16 @@
 #mapBearing{position:absolute;top:8px;right:54px;left:58px;pointer-events:none;text-align:center;min-height:0;font-size:12px;padding:6px 3px;background:#fffefaf2;color:#753f98;white-space:pre-line}
 #mapBearing::first-line{color:#005e70}
 .map-frame #atlasCanvas{height:clamp(360px,55vh,520px)}
-</style><style>#guide.off{background:#8b341d}#suggest{font-size:14px;line-height:1.7;color:#473682}#guide strong#cue{font-size:clamp(19px,5.6vw,26px)}#arrow{color:#ffdc8e}#batteryNote:not([hidden])~#guide{top:64px}#batteryNote{position:sticky;top:0;z-index:18}</style></head>
-<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.9.13</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
+</style><style>#guide.off{background:#8b341d}#suggest{font-size:14px;line-height:1.7;color:#473682}#guide strong#cue{font-size:clamp(19px,5.6vw,26px)}#arrow{color:#ffdc8e}#batteryNote:not([hidden])~#guide{top:64px}#batteryNote{position:sticky;top:0;z-index:18}</style><style>
+#choosePanel select{font:inherit;min-width:0;color:#153c39;border:1px solid #bfccc5;background:#fff;border-radius:12px;padding:9px}
+#placeRole{width:100%;margin:6px 0}
+#poiArea .pair{display:grid;grid-template-columns:1.6fr 1fr;gap:6px}
+#poiArea,#poiArea input,#poiStatus{margin:7px 0}
+#results{max-height:43vh;overflow:auto;overscroll-behavior:contain}
+#results button{padding:11px;line-height:1.5}
+#poiStatus{display:block;color:#375751;font-size:14px}
+</style></head>
+<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.9.15</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
 <main><div role="status" id="audioError" hidden></div>
 <div id="notice" role="status" aria-live="polite">ثبّت الانطلاق قبل المشي.</div>
 <section id="geoPanel" class="card" hidden>
@@ -38,7 +46,13 @@
 <button id="clearPlaces">مسح أماكن العودة</button></details>
 <section class="card simple">
 <div class="main-actions"><button id="gps" class="primary action"><span class="action-icon">◎</span><strong id="startAction">انطلاق</strong><small id="startLabel">تثبيت GPS</small></button><button id="destination" class="action"><span class="action-icon">⌖</span><strong>الوجهة</strong><small id="destLabel">اختيار المكان</small></button><button id="return" class="action return" disabled><span class="action-icon">↶</span><strong>العودة</strong><small id="backLabel">إلى الانطلاق</small></button></div>
-<div id="choosePanel" hidden><label for="search">اسم الوجهة</label><input id="search" type="search" placeholder="حي، شارع، مسجد، صيدلية…" autocomplete="off"><div id="results"></div><button id="noDest" class="quiet">بدون وجهة محددة</button></div>
+<div id="choosePanel" hidden><select id="placeRole" aria-label="استخدام المكان"><option value="dest">اختيار الوجهة</option><option value="origin">اختيار الانطلاق يدويًا</option></select>
+<input id="search" type="search" aria-label="المنطقة أو المكان" placeholder="اكتب منطقة مثل باب الزوار أو اسم معلم" autocomplete="off">
+<div id="poiArea" hidden>
+<div class="pair"><select id="poiKind" aria-label="نوع المعلم"><option value="">كل المعالم</option><option value="school">المدارس</option><option value="university">الجامعات والكليات</option><option value="admin">الإدارات والبلديات</option><option value="faith">المساجد ودور العبادة</option><option value="hospital">المستشفيات</option><option value="clinic">العيادات والأطباء</option><option value="pharmacy">الصيدليات</option><option value="travel">النقل والمحطات</option><option value="public">الشرطة والحماية المدنية</option><option value="money">البريد والبنوك</option><option value="shops">الأسواق والمتاجر</option><option value="food">المطاعم والمقاهي</option><option value="other">معالم أخرى</option></select><select id="poiRadius" aria-label="نصف قطر البحث"><option value="1">١ كم</option><option value="3" selected>٣ كم</option><option value="5">٥ كم</option><option value="10">١٠ كم</option></select></div>
+<input type="search" id="poiText" placeholder="تصفية المعالم بالاسم" aria-label="تصفية المعالم بالاسم">
+<button id="areaCenter" class="quiet"></button></div>
+<small id="poiStatus" role="status"></small><div id="results"></div><button id="noDest" class="quiet">بدون وجهة محددة</button></div>
 </section>
 <button id="manualOpen" hidden>المشي دون Location من نقطة أعرفها</button>
 <section id="manualBox" class="card" hidden>
@@ -72,10 +86,10 @@
 <p id="routeNote" class="muted">المسار يظهر أثناء المشي. الخط المرسوم ليس طريقًا مضمونًا.</p>
 </section>
 <details id="settings" class="card settings"><summary>الإعدادات والخرائط المحفوظة</summary><label style="display:flex;align-items:center;gap:10px;padding:12px 0"><input id="autoGps" type="checkbox" checked style="width:22px;height:22px;accent-color:#153c39">تحديد موقعي تلقائيًا عند فتح التطبيق</label><a id="openRelative" href="./local.html" style="color:#153c39;line-height:2.6;font-weight:bold">المشي دون GPS أو إنترنت</a><small id="batterySupport">جارٍ فحص دعم البطارية…</small><small id="soundInfo">الصوت العربي المحلي عند توفره، وإلا يستخدم التسجيل المحفوظ.</small>
-<button id="repeatVoice">سماع التوجيه الحالي</button><button id="mapDownload">حفظ الطرق والمباني والمعالم دون إنترنت</button><p id="mapProgress" class="muted">تجهيز الخرائط يحتاج اتصالًا قبل الرحلة.</p><button id="resume" hidden>استئناف GPS من موقع معلوم</button><button id="stop" hidden>إيقاف التسجيل</button><button id="reset" hidden>رحلة جديدة (حذف السجل)</button><button id="export" hidden>حفظ سجل الرحلة كملف</button><details id="technical"><summary>تفاصيل الرحلة والمستشعرات</summary><div id="liveBox" hidden><div><strong id="liveSteps"></strong><span id="liveState"></span></div><small id="legCount"></small><small id="liveHint"></small><button id="finishSteps" hidden>إيقاف العدّ</button></div>
+<button id="repeatVoice">سماع التوجيه الحالي</button><button id="mapDownload">حفظ خرائط الجزائر كاملة · 117 ميغابايت</button><p id="mapProgress" class="muted">تجهيز الخرائط يحتاج اتصالًا قبل الرحلة.</p><button id="resume" hidden>استئناف GPS من موقع معلوم</button><button id="stop" hidden>إيقاف التسجيل</button><button id="reset" hidden>رحلة جديدة (حذف السجل)</button><button id="export" hidden>حفظ سجل الرحلة كملف</button><details id="technical"><summary>تفاصيل الرحلة والمستشعرات</summary><div id="liveBox" hidden><div><strong id="liveSteps"></strong><span id="liveState"></span></div><small id="legCount"></small><small id="liveHint"></small><button id="finishSteps" hidden>إيقاف العدّ</button></div>
 <section hidden id="relativeBox" class="card"><strong>بعد الانقطاع · حركة نسبية فقط</strong><small id="relativeInfo"></small><canvas id="relativePlot" width="560" height="260" style="width:100%;display:block;background:#f5f4ec;border-radius:14px"></canvas><small>ذهبي للذهاب وأزرق للعودة. الرسم يبدأ من الصفر بعد الفجوة ولا يحدد مكانك.</small></section>
 <p id="readiness" class="readiness" hidden></p>
 <p id="trackingInfo" class="muted tracking-info" hidden></p>
 <p><a href="HISBAN-WALK-Shadow.html" target="_blank" rel="noopener">معايرة المشي بالظل · تجربة مستقلة</a> — أوقف الرحلة أولًا.</p><button id="checkSteps">فحص الخطوات دون GPS</button><small id="checkResult"></small><button id="saveSignals" hidden>حفظ فحص الحركة دون إحداثيات</button><p id="liveRate" class="muted"></p><small>قبل قطع GPS، ثبّت الهاتف أفقيًا وأعلى الشاشة نحو المشي. اثبت ثانيتين ثم امشِ مقطعين مستقيمين نحو اتجاهين مختلفين، (35–90 م أو أكثر لكل مقطع بحسب جودة GPS)، حتى تظهر المعايرة جاهزة. التقدير محدود وغير مضمون.</small><p id="sensor" class="muted">المعايرة تلقائية أثناء المشي عند توافر قياسات جيدة.</p><p id="sensorCounters" class="muted"></p><button id="compareGps" hidden disabled>اختبار مقارنة المستشعرات مع GPS</button><p id="compareResult" class="muted comparison" hidden></p><button id="testGps" hidden disabled>اختبار محلي: تجاهل GPS مؤقتًا</button></details><p id="offline" class="muted"></p></details>
 <p class="foot">نسخة بحثية للمشي. لا تعتمد عليها وحدها في الصحراء؛ احتفظ بخريطة وبوصلة ووسيلة اتصال للطوارئ. يعمل GPS دون إنترنت عند توافر إشارة مناسبة؛ فقدانه لا يضمن معرفة الموقع.</p>
-</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=0913"></script><script src="desert-core.js?v=0913"></script><script src="validation.js"></script><script src="guidance.js?v=0913"></script><script src="voice.js?v=0913"></script><script src="dz8-index.js"></script><script src="details.js?v=091"></script><script src="routes.js?v=0913"></script><script src="retrace.js?v=0913"></script><script src="app.js?v=0913"></script></body></html>
+</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=0915"></script><script src="desert-core.js?v=0915"></script><script src="validation.js"></script><script src="guidance.js?v=0915"></script><script src="voice.js?v=0915"></script><script src="dz8-index.js"></script><script src="details.js?v=0915"></script><script src="routes.js?v=0915"></script><script src="retrace.js?v=0915"></script><script src="app.js?v=0915"></script></body></html>
