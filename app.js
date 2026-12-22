@@ -529,7 +529,7 @@ async function keepAwake(){
  try{let w=await navigator.wakeLock.request("screen");if(trip?.status!=="active"||document.hidden){await w.release();return}wake=w;w.addEventListener("release",()=>{if(wake===w)wake=null})}catch{}finally{wakePending=false}
 }
 function releaseAwake(){if(wake){let w=wake;wake=null;w.release().catch(()=>{})}}
-function setDest(p){dest=p;if(trip)trip.dest=p;selecting=false;$("choosePanel").hidden=true;if(map)map.pin=null;save();render()}
+function setDest(p){++pickSerial;dest=p;if(trip)trip.dest=p;selecting=false;$("choosePanel").hidden=true;if(map)map.pin=null;save();render()}
 function traceDisplay(){
  if(!trip||trip.source!=="lost"||trip.status!=="active"||setup||checkOnly||pinning)return;
  const k=sketchLive||relativeRun,est=trip.stepEstimate;
@@ -559,8 +559,8 @@ function render(){
  $("guide").classList.toggle("off",!!cue?.off);$("guide").hidden=!cue;
  window.WalkVoice?.update(cue,trip?.source==="lost"&&(sketchLive||relativeRun)?null:trip,dest);
  if(cue){$("arrow").textContent=({right:Number.isFinite(cue.turnMeters)?"↱":"→",left:Number.isFinite(cue.turnMeters)?"↰":"←",ahead:"↑",back:"↶",none:"·"})[cue.dir];$("cue").textContent=cue.label;$("cueNote").textContent=cue.note;$("remainLabel").textContent=cue.kind;$("remain").textContent=fmt(cue.meters);$("guide").classList.toggle("waiting",cue.dir==="none")}
- $("gps").disabled=false;$("startLabel").textContent=starting?"إيقاف الطلب":trip?(trip.status==="active"&&trip.source!=="lost"?"موقع الانطلاق محفوظ":"استئناف GPS"):"تثبيت GPS";
- $("destLabel").textContent=dest?.name||(trip?"اختيار المكان":"انطلاق أو وجهة");$("return").disabled=!trip;$("return").setAttribute("aria-pressed",String(trip?.mode==="back"));$("mapTitle").textContent=trip?.mode==="back"?"مسار العودة المسجّل":"مسار الرحلة";
+ $("gps").disabled=false;$("startLabel").textContent=starting?"جارٍ التحديد…":trip?(trip.status==="active"&&trip.source!=="lost"?"موقع الانطلاق محفوظ":"استئناف GPS"):"اختيار المكان";
+ $("destLabel").textContent=dest?.name||("اختيار المكان");$("return").disabled=!trip;$("return").setAttribute("aria-pressed",String(trip?.mode==="back"));$("mapTitle").textContent=trip?.mode==="back"?"مسار العودة المسجّل":"مسار الرحلة";
  const r=D.readiness(trip,Date.now(),sensors());
  $("testGps").hidden=!trip||trip.status!=="active";$("testGps").disabled=!testMode&&(!r.ok||!!shadow?.active);$("testGps").textContent=testMode?"إنهاء الاستقلال واستعادة GPS":"اختبار مستقل الآن — تجاهل GPS";
  $("compareGps").hidden=!trip||trip.status!=="active";$("compareGps").disabled=!shadow?.active&&(!r.ok||testMode);$("compareGps").textContent=shadow?.active?"إنهاء المقارنة وحفظ النتيجة":"اختبار مقارنة المستشعرات مع GPS";
@@ -665,11 +665,11 @@ function watchGps(force=false){
    gpsError=Number.isFinite(f.accuracy)&&f.accuracy>30?"دقة الموقع الحالية "+Math.ceil(f.accuracy)+" م. ننتظر ٣٠ م أو أفضل.":"بانتظار قراءة موقع حديثة وصالحة.";if(starting)startupView();return}
   if(autoLocating&&!trip){
    autoPoint=f;clearGps();endInitial();gpsError="";geoState=null;
-   if(map&&!selecting&&!pinning){map.follow=true;map.focus(f,18)}
+   if(map&&!selecting&&!pinning&&map.follow){map.focus(f,18)}
    render();return
   }
   if(transportFix(f,p.coords.speed)){render();return}
-  if(!trip){$("placeRole").value="dest";$("placeRole").hidden=true;$("placeRole").onchange();stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();raw=null;lastMotion=lastHead=0;if(map){map.follow=true;map.focus(trip.origin,17)}}
+  if(!trip){if($("placeRole").value==="origin")$("choosePanel").hidden=true;stepStart=observed;trip=D.newTrip(f,dest);endInitial();detector.reset();raw=null;lastMotion=lastHead=0;if(map){map.follow=true;map.focus(trip.origin,17)}}
   else if(!D.accept(trip,f,n))return;
   armSketch(f);held=false;checkOnly=false;gpsError="";tickTrial(n);V.observe(shadow,f,n);if(shadow)lastTrial=V.result(shadow);save();render();keepAwake();
  };
@@ -721,7 +721,7 @@ function startupView(){
  $("openRelative").hidden=setup||pinning||checkOnly;
 
  showGeo();
- $("startAction").textContent=starting?"إلغاء":"انطلاق";
+ $("startAction").textContent="انطلاق";
  $("backLabel").textContent=!trip?"ثبّت الانطلاق أولًا":trip.mode==="back"?"العودة مفعّلة":"إلى الانطلاق";
  if(trip||setup||checkOnly||pinning)return;
  if(starting){
@@ -729,9 +729,9 @@ function startupView(){
   const info=fixDetail||(sec>=10?"بانتظار الموقع في مكان مكشوف.":"جارٍ تحديد مكانك. قف في مكان مكشوف.");
   notice(info+" · "+sec+" ث"+(attempts>1?" · المحاولة "+attempts:"")+(sec>=30?" · يمكنك الاختيار يدويًا.":""),!!fixDetail||sec>=10);
  }else if(gpsError||permissionDenied)notice(gpsError||deniedText,true);
- else if(autoPoint){$("startLabel").textContent="تسجيل الرحلة";notice("موقعك ±"+Math.ceil(autoPoint.accuracy)+" م · اضغط انطلاق للتسجيل.")}
- else if(dest)notice("اخترت الوجهة. اضغط انطلاق لتثبيت مكانك وتفعيل العودة.");
- else notice("اضغط انطلاق لتحديد موقعك.");
+ else if(autoPoint){$("startLabel").textContent="تسجيل الرحلة";notice("موقعك ±"+Math.ceil(autoPoint.accuracy)+" م · اختر انطلاق ثم GPS للتسجيل.")}
+ else if(dest)notice("اخترت الوجهة. اختر نقطة الانطلاق.");
+ else notice("اختر نقطة الانطلاق.");
 }
 function cancelInitial(){
  geoState=null;
@@ -770,14 +770,14 @@ function recover(){
  if(!permissionDenied&&(watch===null||now-trip.lastFix.t>D.MAX_AGE&&now-watchSince>=15000))watchGps(true);
  keepAwake();save();render();
 }
-$("gps").onclick=beginGps;$("resume").onclick=beginGps;
+$("resume").onclick=beginGps;
 let area=null;
 function choosePlace(p){
- if($("placeRole").value!=="origin"){
-  setDest(p);if(!trip&&map)map.focus(p,17);return
+ if($("placeRole").value!=="origin"||$("choosePanel").hidden){
+  setDest(p);if(!trip&&map){map.follow=false;map.focus(p,17)}return
  }
  if(trip||!map||setup||checkOnly)return;
- if(!confirm("هل أنت الآن عند "+p.name+"؟ سيبدأ رسم تقديري من النقطة المسجلة للمعلم دون GPS. تأكد من موضعك."))return;
+ if(!confirm("هل أنت الآن عند "+p.name+"؟ سيبدأ رسم تقديري من هذه النقطة دون GPS. تأكد من موضعك."))return;
  if(starting){clearGps();endInitial()}
  autoPoint=null;geoState=null;gpsError="";
  const f={...M.coord(p),name:p.name,t:Date.now(),accuracy:null,src:"manual"};
@@ -813,13 +813,71 @@ function openArea(p){
 }
 $("poiKind").onchange=$("poiRadius").onchange=$("poiText").oninput=listArea;
 $("areaCenter").onclick=()=>{if(area)choosePlace(area)};
-$("placeRole").onchange=()=>{$("noDest").hidden=$("placeRole").value==="origin";$("mapChoose").textContent=$("noDest").hidden?"اعتماد نقطة الانطلاق":"اعتماد النقطة كوجهة";listArea()};
-$("destination").onclick=()=>{
- cancelPin();selecting=!selecting;$("choosePanel").hidden=!selecting;
- if(selecting){
-  $("placeRole").value="dest";$("placeRole").hidden=!!trip;$("placeRole").onchange();
-  $("search").focus();notice("ابحث عن منطقة أو معلم، أو اختر نقطة على الخريطة.")
- }else{if(map)map.pin=null;render()}
+let pickSerial=0;
+function pickMode(mode){
+ ++pickSerial;
+ $("pickNote").textContent="";
+ $("cityForm").hidden=mode!=="city";
+ $("coordForm").hidden=mode!=="coord";
+ for(const key of ["gps","city","coord"])$(key+"Method").setAttribute("aria-pressed",String(key===mode));
+ selecting=mode==="city";
+ if(map)map.pin=null;
+ $("mapSelection").hidden=true
+}
+function pickMenu(role){
+ cancelPin();
+ const panel=$("choosePanel"),same=!panel.hidden&&$("placeRole").value===role;
+ pickMode("");panel.hidden=same;
+ if(same){render();return}
+ $("placeRole").value=role;
+ const from=role==="origin";
+ $("pickTitle").textContent=from?"نقطة الانطلاق":"الوجهة";
+ $("gpsMethod").textContent=from&&starting&&!autoLocating?"إلغاء GPS":"GPS";
+ $("noDest").hidden=from||!dest;
+ $("mapChoose").textContent=from?"اعتماد نقطة الانطلاق":"اعتماد النقطة كوجهة";
+ $("applyCoord").textContent=from?"اعتماد الانطلاق":"اعتماد الوجهة";
+ $("inputLat").value=$("inputLon").value="";
+ if(from&&trip)$("pickNote").textContent="الانطلاق محفوظ. لتغييره اختر رحلة جديدة من الإعدادات.";
+ else if(!from)$("pickNote").textContent="خيار GPS يثبّت موقع الهاتف الحالي كوجهة.";
+ $("cityMethod").disabled=$("coordMethod").disabled=from&&!!trip;
+}
+$("gps").onclick=()=>pickMenu("origin");
+$("destination").onclick=()=>pickMenu("dest");
+$("pickClose").onclick=()=>{pickMode("");$("choosePanel").hidden=true;render()};
+$("cityMethod").onclick=()=>{pickMode("city");$("search").value="";$("search").oninput();$("search").focus()};
+$("coordMethod").onclick=()=>{pickMode("coord");$("inputLat").focus()};
+function decimal(v){
+ const s=v.trim().replace(/[٠-٩۰-۹]/g,x=>String(x.charCodeAt(0)&15)).replace(/[٫,،]/g,".").replace(/−/g,"-");
+ return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)?Number(s):NaN
+}
+$("applyCoord").onclick=()=>{
+ const lat=decimal($("inputLat").value),lon=decimal($("inputLon").value);
+ if(!Number.isFinite(lat)||Math.abs(lat)>89.999999||!Number.isFinite(lon)||Math.abs(lon)>180){
+  $("pickNote").textContent="أدخل عرضًا بين ‎−90 و90 دون القطبين، وطولًا بين ‎−180 و180.";return
+ }
+ $("pickNote").textContent="";
+ choosePlace({lat,lon,name:lat.toFixed(5)+", "+lon.toFixed(5),source:"coordinates"})
+};
+$("gpsMethod").onclick=()=>{
+ pickMode("gps");
+ if($("placeRole").value==="origin"){
+  $("choosePanel").hidden=true;
+  if(starting&&autoLocating){clearGps();endInitial()}
+  beginGps();return
+ }
+ const token=pickSerial;
+ function fail(){if(token===pickSerial&&!$("choosePanel").hidden)$("pickNote").textContent="تعذّر تثبيت الوجهة. فعّل الموقع أو اختر طريقة أخرى."}
+ function use(f){
+  if(token!==pickSerial||$("choosePanel").hidden)return;
+  if(!D.validFix(f,Date.now()))return fail();
+  if(confirm("اعتماد موقع الهاتف الحالي كوجهة ثابتة؟ الدقة المعلنة ±"+Math.ceil(f.accuracy)+" م")){
+   choosePlace({lat:f.lat,lon:f.lon,name:"موقع GPS محفوظ",source:"gps",accuracy:f.accuracy,t:f.t})
+  }else pickMode("")
+ }
+ const f=trip?.source==="gps"?trip.lastFix:autoPoint;
+ if(f&&D.validFix(f,Date.now()))return use(f);
+ $("pickNote").textContent="جارٍ تحديد موقع الهاتف…";
+ try{navigator.geolocation.getCurrentPosition(p=>use({lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy,t:p.timestamp}),fail,{enableHighAccuracy:true,maximumAge:0,timeout:30000})}catch{fail()}
 };
 $("search").oninput=()=>{
  area=null;$("poiArea").hidden=true;
