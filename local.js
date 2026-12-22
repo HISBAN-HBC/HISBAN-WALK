@@ -173,7 +173,7 @@ ui('start').onclick=async()=>{
   if(grants.some(g=>g!=='granted'))throw Error()
  }catch{error='اسمح بمستشعرات الحركة والاتجاه ثم أعد المحاولة.';render();return}
  if(document.hidden){render();return}
- if(trip){if(trip.out+trip.backSteps)split(trip.reason||'استئناف بعد انقطاع');trip.reason=''}else trip={version:'0.9.17',calibrated,anchor:mapMode?.anchor()||null,origin:[0,0],errorModel:{strideFraction:.15,degrees:[10,20,45],missingFactor:1.2},started:Date.now(),len,out:0,backSteps:0,back:false,points:[[0,0,false]],broken:false};
+ if(trip){if(trip.out+trip.backSteps)split(trip.reason||'استئناف بعد انقطاع');trip.reason=''}else trip={version:'0.9.19',calibrated,anchor:mapMode?.anchor()||null,origin:[0,0],errorModel:{strideFraction:.15,degrees:[10,20,45],missingFactor:1.2},started:Date.now(),len,out:0,backSteps:0,back:false,points:[[0,0,false]],broken:false};
  active=true;det.reset();kind=trip.sensorFrame||null;head=null;first=trip.reference??null;stamp=motion=0;previousRate=null;gyroOK=false;tilted=false;since=performance.now();persist();render();
  try{const w=await navigator.wakeLock.request('screen');if(active)lock=w;else await w.release()}catch{}
 };

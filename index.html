@@ -59,9 +59,14 @@ main #settings button{font-size:15px;margin:4px 0;padding:8px;min-height:43px}
 #coordForm label{font-size:14px}
 #choosePanel [hidden]{display:none!important}
 </style></head>
-<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.9.17</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
+<body><header><div class="brand"><b>حُسبان</b><span>HISBAN / WALK · v0.9.19</span></div><button id="voice" aria-pressed="false">🔇 تشغيل الصوت</button></header>
 <main><div role="status" id="audioError" hidden></div>
 <div id="notice" role="status" aria-live="polite">ثبّت الانطلاق قبل المشي.</div>
+<section id="continuationPrompt" class="card simple" hidden style="border:1px solid #c58a3a;margin:6px 0;padding:10px" aria-label="متابعة المسير">
+<div id="continuationText" role="status" aria-live="polite" style="font-size:14px;line-height:1.55;margin-bottom:8px"></div>
+<div class="pair"><button id="continueWalk" class="primary">متابعة المسير</button><button id="continueReturn">العودة إلى الانطلاق</button></div>
+</section>
+<div id="continuity" hidden style="font-size:14px;padding:5px 10px;margin-bottom:6px"></div>
 
 <button id="board" hidden></button>
 
@@ -134,4 +139,4 @@ main #settings button{font-size:15px;margin:4px 0;padding:8px;min-height:43px}
 <p id="trackingInfo" class="muted tracking-info" hidden></p>
 <p><a href="HISBAN-WALK-Shadow.html" target="_blank" rel="noopener">معايرة المشي بالظل · تجربة مستقلة</a> — أوقف الرحلة أولًا.</p><button id="checkSteps">فحص الخطوات دون GPS</button><small id="checkResult"></small><button id="saveSignals" hidden>حفظ فحص الحركة دون إحداثيات</button><p id="liveRate" class="muted"></p><details><summary>طريقة المعايرة</summary><small>أمسك الهاتف أفقيًا باتجاه المشي. اثبت ثانيتين ثم امشِ مستقيمًا في اتجاهين مختلفين، 35–90 م أو أكثر لكل اتجاه حسب دقة GPS.</small></details><p id="sensor" class="muted">المعايرة تلقائية أثناء المشي عند توافر قياسات جيدة.</p><p id="sensorCounters" class="muted"></p><button id="compareGps" hidden disabled>اختبار مقارنة المستشعرات مع GPS</button><p id="compareResult" class="muted comparison" hidden></p><button id="testGps" hidden disabled>اختبار محلي: تجاهل GPS مؤقتًا</button></details><p id="offline" class="muted"></p></details>
 <p class="foot">الموقع التقديري قد ينحرف. لا تعتمد عليه وحده في الصحراء.</p>
-</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=0917"></script><script src="desert-core.js?v=0917"></script><script src="validation.js"></script><script src="guidance.js?v=0917"></script><script src="voice.js?v=0917"></script><script src="dz8-index.js"></script><script src="details.js?v=0917"></script><script src="routes.js?v=0917"></script><script src="retrace.js?v=0917"></script><script src="app.js?v=0917"></script></body></html>
+</main><script src="nav-math.js"></script><script src="walk.js"></script><script src="atlas.js"></script><script src="map.js?v=0919"></script><script src="desert-core.js?v=0919"></script><script src="validation.js"></script><script src="guidance.js?v=0919"></script><script src="voice.js?v=0919"></script><script src="dz8-index.js"></script><script src="details.js?v=0919"></script><script src="routes.js?v=0919"></script><script src="retrace.js?v=0919"></script><script src="app.js?v=0919"></script></body></html>

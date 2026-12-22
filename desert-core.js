@@ -67,8 +67,10 @@ function accept(s,f,now){
 function provisional(s,now,sensors){
  const a=s.lastFix;
  if(!sensors.motion&&now-a.t<=4000){s.awaitMotion=true;lose(s,"بانتظار الحركة.");return}
- if(now-a.t>1200000||now-sensors.motion>1000||!sensors.motion){
-  lose(s,now-a.t>1200000?"انتهت مدة التقدير.":"توقفت قراءات الحركة.");return
+ // Continue normal walking as long as genuine motion samples are arriving.
+ // The uncertainty grows; elapsed time alone is not a reason to lose the trace.
+ if(now-sensors.motion>1000||!sensors.motion){
+  lose(s,"توقفت قراءات الحركة.");return
  }
  const len=s.cal?.length??(sensors.stride>=.35&&sensors.stride<=1.2?sensors.stride:.7);
  const state=s.provisional??={length:len,missing:0};
@@ -81,7 +83,6 @@ function provisional(s,now,sensors){
  s.reason="موضع تقديري من اتجاه الهاتف والخطوات";
  for(const q of s.steps){
   if(q.t<=(s.pdrLast??a.t)||q.t>now)continue;
-  if(s.estimated+state.length>1000){lose(s,"بلغ المسار التقديري كيلومترًا.");return}
   if(q.afterGap)state.missing+=q.afterGap;
   s.estimated+=state.length;
   s.budget=a.accuracy+.55*s.estimated+state.missing*state.length;
@@ -144,6 +145,42 @@ function startReturn(s,now=Date.now()){
  if(s.source!=="lost"&&distance(last,s.pos)>1)trace.push({...s.pos});
  s.returnPath=trace.slice();s.returnStart={...s.pos};s.returnAt=now;s.returnTrail=[];s.mode="back";return true;
 }
+// Return proximity is a prompt, not a GPS fix or a stop command.
+function continuationEvent(s,now=Date.now()){
+ if(!s||s.status!=="active"||s.ride)return null;
+ if(s.source!=="lost")s.continuationLossSeen=false;
+ if(s.mode==="back"&&s.source!=="lost"&&finite(s.returnAt)&&s.returnStart&&
+    s.continuationNearFor!==s.returnAt&&now>=s.pos.t&&now-s.pos.t<=15000&&
+    distance(s.returnStart,s.origin)>45&&distance(s.pos,s.origin)<=30){
+   s.continuationNearFor=s.returnAt;
+   s.continuationPrompt={kind:"near",at:s.pos.t,point:{...s.pos},
+      estimated:s.source!=="gps"||!finite(s.pos.accuracy)||s.pos.accuracy>20};
+ }
+ if(s.source==="lost"&&!s.continuationLossSeen&&!s.continuationPrompt){
+   s.continuationLossSeen=true;s.continuationPrompt={kind:"lost",at:now};
+ }
+ return s.continuationPrompt||null;
+}
+// A user may keep walking after passing the origin. Retain the entire old
+// return cycle and all samples after the proximity prompt. Never snap PDR to
+// the origin or manufacture a connection across a gap.
+function continueAfterReturn(s){
+ const prompt=s?.continuationPrompt;
+ if(!s)return false;
+ s.continuationPrompt=null;
+ if(!prompt||prompt.kind!=="near"||s.mode!=="back"||!prompt.point)return false;
+ const pivot=prompt.point,after=s.returnTrail.filter(p=>p.t>prompt.at);
+ (s.completedReturns??=[]).push({origin:{...s.origin},measurements:s.measurements,
+   returnPath:s.returnPath,returnTrail:s.returnTrail.filter(p=>p.t<=prompt.at),
+   returnStart:s.returnStart,returnAt:s.returnAt,nearAt:prompt.at,estimated:prompt.estimated});
+ // The retained origin is the actual original reference, not the estimate.
+ const first={...pivot,gap:!!pivot.gap||distance(s.origin,pivot)>6||
+   !finite(pivot.accuracy)||pivot.accuracy>20};
+ s.measurements=[first,...after];
+ s.returnPath=[];s.returnTrail=[];s.returnStart=null;s.returnAt=null;
+ s.preReturnGap=false;s.mode="out";
+ return true;
+}
 function restore(s){
  if(!s||![3,4,5].includes(s.version)||!s.origin||!Array.isArray(s.measurements)||!s.lastFix||!s.pos)return null;
  let resume=s.status==="active"||(s.version===3&&s.status==="paused"&&/انقطعت الجلسة|لم يُسمح بالموقع|تعذر استئناف/.test(s.reason||""));
@@ -162,5 +199,5 @@ function restore(s){
  s.reason=resume?"المسار محفوظ؛ جارٍ استعادة الموقع تلقائيًا.":"التسجيل متوقف؛ آخر موضع محفوظ.";return s;
 }
 function course(s,now){return s&&s.status==="active"&&s.source!=="lost"&&s.course?.src===s.source&&now>=s.course.t&&now-s.course.t<=(s.source==="pdr"?2500:8000)?s.course.bearing:null}
-return {MAX_FIX,MAX_AGE,MAX_PDR,MAX_BUDGET,newTrip,validFix,accept,addStep,interrupted,refresh,startReturn,restore,course,lose,readiness,CAL_MAX_ACCURACY};
+return {MAX_FIX,MAX_AGE,MAX_PDR,MAX_BUDGET,newTrip,validFix,accept,addStep,interrupted,refresh,startReturn,continuationEvent,continueAfterReturn,restore,course,lose,readiness,CAL_MAX_ACCURACY};
 });
